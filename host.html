@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FluxShare — Transmitir</title>
+  <title>NightShare — Transmitir</title>
   <script type="module" src="/src/host.js"></script>
 </head>
 <body>
   <main>
-    <header><span class="brand">FluxShare</span><span id="state" class="state">Pronto</span></header>
+    <header><span class="brand">NightShare</span><span id="state" class="state">Pronto</span></header>
     <h1>Compartilhar tela</h1>
     <div class="layout">
       <div class="stage">
@@ -17,12 +17,37 @@
       </div>
       <section class="panel" aria-label="Controles da transmissão">
         <h2>Transmissão</h2>
-        <label for="quality">Qualidade desejada</label>
-        <select id="quality">
-          <option value="1080">1080p · 60 FPS</option>
-          <option value="720">720p · 30 FPS</option>
-        </select>
-        <label class="check"><input id="audio" type="checkbox" checked> Compartilhar áudio da fonte</label>
+        <details id="settings" class="settings" open>
+          <summary>Configurações de transmissão</summary>
+          <label for="quality">Resolução máxima</label>
+          <select id="quality">
+            <option value="480">480p · SD</option>
+            <option value="720">720p · HD</option>
+            <option value="1080" selected>1080p · Full HD</option>
+            <option value="1440">1440p · QHD</option>
+            <option value="2160">2160p · 4K</option>
+          </select>
+          <label for="fps">Quadros por segundo</label>
+          <select id="fps">
+            <option value="30">30 FPS</option>
+            <option value="60" selected>60 FPS</option>
+          </select>
+          <label for="bitrate">Limite de bitrate por espectador</label>
+          <select id="bitrate">
+            <option value="auto">Automático (por qualidade)</option>
+            <option value="2">2 Mbps</option>
+            <option value="4">4 Mbps</option>
+            <option value="6">6 Mbps</option>
+            <option value="8">8 Mbps</option>
+            <option value="12">12 Mbps</option>
+            <option value="16">16 Mbps</option>
+            <option value="24">24 Mbps</option>
+            <option value="35">35 Mbps</option>
+          </select>
+          <p id="estimate" class="settings-note"></p>
+          <label class="check"><input id="audio" type="checkbox" checked> Compartilhar áudio da fonte</label>
+          <p class="settings-note">Preferências salvas neste navegador. Altere antes de iniciar a transmissão.</p>
+        </details>
         <button id="start">Escolher fonte e transmitir</button>
         <p id="status" role="status">O navegador abre o seletor de compartilhamento.</p>
         <div id="live" class="actions" hidden>
@@ -30,6 +55,7 @@
           <input id="invite" readonly>
           <button id="copy">Copiar link</button>
           <p id="audience"></p>
+          <p id="captureInfo" class="settings-note"></p>
           <button id="stop" class="secondary">Encerrar transmissão</button>
         </div>
       </section>

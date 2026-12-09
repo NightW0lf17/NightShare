@@ -1,8 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "FluxShare",
-  "version": "0.1.0",
+  "name": "NightShare",
+  "version": "0.3.0",
   "description": "Compartilhe sua tela e áudio em tempo real com um link privado.",
-  "action": { "default_title": "Abrir FluxShare" },
-  "background": { "service_worker": "background.js", "type": "module" }
+  "action": {
+    "default_title": "NightShare",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "offscreen",
+    "desktopCapture",
+    "storage"
+  ],
+  "minimum_chrome_version": "116"
 }

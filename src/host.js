@@ -3,12 +3,46 @@ import { connectBackend, roomRequest, signaling } from './backend.js';
 import { createPeer } from './peer.js';
 
 const get = (id) => document.getElementById(id);
-const { video, state, status, start, quality, audio, live, invite, copy, stop, audience, placeholder } =
-  Object.fromEntries(['video', 'state', 'status', 'start', 'quality', 'audio', 'live', 'invite', 'copy', 'stop', 'audience', 'placeholder'].map(id => [id, get(id)]));
+const { video, state, status, start, quality, fps, bitrate, audio, live, invite, copy, stop, audience, placeholder, estimate, captureInfo, settings } =
+  Object.fromEntries(['video', 'state', 'status', 'start', 'quality', 'fps', 'bitrate', 'audio', 'live', 'invite', 'copy', 'stop', 'audience', 'placeholder', 'estimate', 'captureInfo', 'settings'].map(id => [id, get(id)]));
 const profiles = {
-  1080: { width: 1920, height: 1080, fps: 60, bitrate: 8_000_000 },
-  720: { width: 1280, height: 720, fps: 30, bitrate: 3_000_000 },
+  480: { width: 854, height: 480, mbps: 1.5 },
+  720: { width: 1280, height: 720, mbps: 3 },
+  1080: { width: 1920, height: 1080, mbps: 5 },
+  1440: { width: 2560, height: 1440, mbps: 10 },
+  2160: { width: 3840, height: 2160, mbps: 20 },
 };
+const preferenceKey = 'nightshare.preferences.v1';
+function selectedProfile() {
+  const base = profiles[quality.value];
+  const frameRate = Number(fps.value);
+  const automatic = base.mbps * (frameRate === 60 ? 1.6 : 1);
+  return { width: base.width, height: base.height, fps: frameRate,
+    bitrate: Math.round((bitrate.value === 'auto' ? automatic : Number(bitrate.value)) * 1_000_000) };
+}
+function updateEstimate() {
+  const mbps = selectedProfile().bitrate / 1_000_000;
+  estimate.textContent = 'Até ' + mbps.toLocaleString('pt-BR') + ' Mbps de vídeo por espectador. O consumo real pode variar.';
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
+  for (const control of [quality, fps, bitrate]) {
+    if ([...control.options].some(option => option.value === saved[control.id])) control.value = saved[control.id];
+  }
+  if (typeof saved.audio === 'boolean') audio.checked = saved.audio;
+} catch { /* Keep defaults if stored preferences are unavailable. */ }
+for (const control of [quality, fps, bitrate, audio]) {
+  control.addEventListener('change', () => {
+    try {
+      localStorage.setItem(preferenceKey, JSON.stringify({ quality: quality.value, fps: fps.value, bitrate: bitrate.value, audio: audio.checked }));
+    } catch { /* Controls remain usable without storage. */ }
+    updateEstimate();
+  });
+}
+updateEstimate();
+function lockSettings(locked) {
+  for (const control of [quality, fps, bitrate, audio]) control.disabled = locked;
+}
 const maxViewers = 4;
 let current;
 
@@ -96,15 +130,18 @@ async function finish(session, message) {
     status.textContent = message + ' A sala expira automaticamente se o encerramento não chegar ao servidor.';
   } finally {
     await session.signal?.close().catch(() => {});
-    start.disabled = quality.disabled = audio.disabled = false;
+    start.disabled = false;
+    lockSettings(false);
     start.hidden = false;
   }
 }
 
 start.onclick = async () => {
-  const session = { peers: new Map(), profile: profiles[quality.value] };
+  if (current) return;
+  const session = { peers: new Map(), profile: selectedProfile() };
   current = session;
-  start.disabled = quality.disabled = audio.disabled = true;
+  start.disabled = true;
+  lockSettings(true);
   status.textContent = 'Selecione o que deseja compartilhar.';
   try {
     const url = new URL(import.meta.env.VITE_VIEWER_URL || location.origin);
@@ -159,6 +196,8 @@ start.onclick = async () => {
     status.textContent = session.stream.getAudioTracks().length ? 'Transmitindo vídeo e áudio.' : 'Transmitindo vídeo.';
     start.hidden = true;
     live.hidden = false;
+    const actual = track.getSettings();
+    captureInfo.textContent = 'Captura local: ' + (actual.width && actual.height ? actual.width + ' × ' + actual.height : 'resolução indisponível') + (actual.frameRate ? ' · até ' + Math.round(actual.frameRate) + ' FPS' : '') + '. A qualidade recebida pode ser menor.';
     renderAudience(session);
   } catch (error) {
     await finish(session, error.name === 'NotAllowedError' ? 'Seleção cancelada ou captura negada pelo navegador.' : error.message);
@@ -178,3 +217,21 @@ stop.onclick = () => finish(current, 'Transmissão encerrada.');
 window.addEventListener('pagehide', () => {
   current?.stream?.getTracks().forEach(track => track.stop());
 });
+
+if (globalThis.chrome?.runtime?.id) {
+  chrome.runtime.sendMessage({ type: 'nightshare:register' }).catch(() => {});
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (sender.id !== chrome.runtime.id) return;
+    if (message?.type === 'nightshare:host-ping' && sender.url === chrome.runtime.getURL('background.js')) {
+      chrome.tabs.getCurrent().then(tab => respond({ ok: tab?.id === message.tabId }), () => respond({ ok: false }));
+      return true;
+    }
+    if (sender.url !== chrome.runtime.getURL('popup.html')) return;
+    if (message?.type === 'nightshare:status') {
+      respond({ state: state.textContent, active: !!current && !live.hidden, busy: !!current, link: current && !live.hidden ? invite.value : '' });
+    } else if (message?.type === 'nightshare:stop' && current && !live.hidden) {
+      finish(current, 'Transmissão encerrada.').then(() => respond({ ok: true }), () => respond({ ok: false }));
+      return true;
+    }
+  });
+}
