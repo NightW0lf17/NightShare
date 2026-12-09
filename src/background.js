@@ -64,7 +64,7 @@ async function changeSource(action, prefs) {
   operation = { action, task };
   try {
     const result = await task;
-    lastMessage = result?.message || '';
+    lastMessage = result?.ok ? '' : (result?.message || '');
     return result;
   } catch (error) {
     lastMessage = error.message;
@@ -85,6 +85,7 @@ async function stop() {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || message?.target !== 'worker') return;
   if (sender.url === offscreenUrl && message.action === 'state') {
+    lastMessage = '';
     void badge(message.phase).catch(() => {});
     respond({ ok: true }); return;
   }

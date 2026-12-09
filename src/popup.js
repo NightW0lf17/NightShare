@@ -4,7 +4,7 @@ import { normalizePreferences, profileFor } from './profiles.js';
 const get = id => document.getElementById(id);
 const controls = ['quality','fps','bitrate','audio'].map(get);
 const key = 'nightshare.preferences.v1';
-let polling = false, sending = false, link = '', notice = '';
+let polling = false, sending = false, link = '', notice = '', previousPhase;
 const rpc = (action, data = {}) => chrome.runtime.sendMessage({ target: 'worker', action, ...data });
 function preferences() {
   return normalizePreferences({ quality: get('quality').value, fps: get('fps').value, bitrate: get('bitrate').value, audio: get('audio').checked });
@@ -28,6 +28,8 @@ function elapsed(time) {
 }
 function render(data) {
   const phase = data.phase || 'idle', active = !!data.link, locked = !!data.busy || sending;
+  if (previousPhase && previousPhase !== phase && !sending) notice = '';
+  previousPhase = phase;
   get('state').textContent = labels[phase] || 'Pronto';
   get('state').dataset.phase = phase;
   link = data.link || '';
