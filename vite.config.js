@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
       outDir: extension ? 'dist/extension' : 'dist/viewer',
       rollupOptions: {
         input: extension
-          ? { host: 'host.html', background: 'src/background.js' }
+          ? { host: 'host.html', popup: 'popup.html', background: 'src/background.js' }
           : { viewer: 'index.html' },
         output: {
           entryFileNames: '[name].js',

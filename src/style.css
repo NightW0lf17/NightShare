@@ -36,3 +36,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .secondary { color: #f1f0f7; background: transparent; border-color: var(--line); }
 .viewer-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 14px; }
 @media (max-width: 740px) { .layout { grid-template-columns: 1fr; } }
+
+.settings { margin: 0 0 16px; }
+.settings summary { cursor: pointer; font-weight: 700; color: var(--accent); margin-bottom: 14px; }
+.settings select { margin-bottom: 12px; }
+.settings-note { font-size: .79rem; margin: 0 0 10px; }
+.popup { width: 320px; }
+.popup main { padding: 16px; }
+.popup header { padding-bottom: 12px; }
+.popup button { width: 100%; margin-top: 8px; }
+.popup p { font-size: .88rem; }
