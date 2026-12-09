@@ -8,7 +8,7 @@
 </head>
 <body>
   <main>
-    <header><span class="brand">NightShare</span><span id="state" class="state">Pronto</span></header>
+    <header><span class="brand"><img src="/src/brand/symbol.svg" alt="" width="30" height="30">NightShare</span><span id="state" class="state">Pronto</span></header>
     <h1>Compartilhar tela</h1>
     <div class="layout">
       <div class="stage">
@@ -48,15 +48,15 @@
           <label class="check"><input id="audio" type="checkbox" checked> Compartilhar áudio da fonte</label>
           <p class="settings-note">Preferências salvas neste navegador. Altere antes de iniciar a transmissão.</p>
         </details>
-        <button id="start">Escolher fonte e transmitir</button>
+        <button id="start" class="primary">Escolher fonte e transmitir</button>
         <p id="status" role="status">O navegador abre o seletor de compartilhamento.</p>
         <div id="live" class="actions" hidden>
           <label for="invite">Link privado</label>
           <input id="invite" readonly>
-          <button id="copy">Copiar link</button>
+          <button id="copy" class="primary">Copiar link</button>
           <p id="audience"></p>
           <p id="captureInfo" class="settings-note"></p>
-          <button id="stop" class="secondary">Encerrar transmissão</button>
+          <button id="stop" class="danger">Encerrar transmissão</button>
         </div>
       </section>
     </div>

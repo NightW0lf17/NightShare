@@ -1,20 +1,33 @@
 {
   "manifest_version": 3,
   "name": "NightShare",
-  "version": "0.3.0",
+  "version": "2.0.0",
   "description": "Compartilhe sua tela e áudio em tempo real com um link privado.",
   "action": {
     "default_title": "NightShare",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "brand/icons/16.png",
+      "32": "brand/icons/32.png",
+      "48": "brand/icons/48.png",
+      "128": "brand/icons/128.png"
+    }
   },
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "permissions": [
-    "offscreen",
-    "desktopCapture",
-    "storage"
+    "offscreen"
   ],
-  "minimum_chrome_version": "116"
+  "minimum_chrome_version": "116",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  },
+  "icons": {
+    "16": "brand/icons/16.png",
+    "32": "brand/icons/32.png",
+    "48": "brand/icons/48.png",
+    "128": "brand/icons/128.png"
+  }
 }

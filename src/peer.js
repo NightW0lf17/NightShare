@@ -1,11 +1,12 @@
 export function createPeer(send, onError) {
-  const stun = import.meta.env.VITE_STUN_URL || 'stun:stun.l.google.com:19302';
+  const stun = import.meta.env?.VITE_STUN_URL || 'stun:stun.l.google.com:19302';
   const connection = new RTCPeerConnection({ iceServers: [{ urls: stun }] });
   let pending = [];
   let work = Promise.resolve();
 
   connection.onicecandidate = ({ candidate }) => {
-    if (candidate) send('ice', candidate.toJSON()).catch(onError);
+    // A missed trickle during a signaling outage must not tear down an established stream.
+    if (candidate?.candidate) send('ice', candidate.toJSON()).catch(() => {});
   };
 
   return {
@@ -14,6 +15,7 @@ export function createPeer(send, onError) {
       work = work.then(() => {
         if (connection.signalingState !== 'closed') return task();
       }).catch(onError);
+      return work;
     },
     async remote(description) {
       await connection.setRemoteDescription(description);

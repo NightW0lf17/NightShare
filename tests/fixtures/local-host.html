@@ -1,0 +1,54 @@
+﻿<!doctype html>
+<meta charset="utf-8">
+<title>NightShare local integration host</title>
+<canvas width="1280" height="720" style="width: 160px"></canvas>
+<script type="module">
+import { fixtureMetrics } from './local-signaling.js';
+window.fixtureMetrics = fixtureMetrics;
+const canvas = document.querySelector('canvas');
+const drawing = canvas.getContext('2d');
+const stream = canvas.captureStream(30);
+const context = new AudioContext();
+const tone = context.createOscillator();
+const output = context.createMediaStreamDestination();
+tone.connect(output);
+tone.start();
+stream.addTrack(output.stream.getAudioTracks()[0]);
+navigator.mediaDevices.getDisplayMedia = async () => {
+  if (window.cancelNextCapture) {
+    window.cancelNextCapture = false;
+    throw new DOMException('Capture cancelled by test', 'NotAllowedError');
+  }
+  return stream;
+};
+let engine;
+globalThis.chrome ??= {};
+chrome.runtime = {
+  id: 'nightshare-test',
+  getURL: path => new URL('/' + path, location.href).href,
+  sendMessage: async () => {},
+  onMessage: { addListener: listener => { engine = listener; } },
+};
+await import('/src/offscreen.js');
+const worker = { id: chrome.runtime.id, url: chrome.runtime.getURL('background.js') };
+const prefs = { quality: '720', fps: '30', bitrate: 'auto', profile: 'games', audio: true };
+let frame = 0;
+const paint = setInterval(() => {
+  drawing.fillStyle = '#26314b';
+  drawing.fillRect(0, 0, canvas.width, canvas.height);
+  drawing.fillStyle = '#baacff';
+  drawing.fillRect(frame++ % 1150, 40, 120, 640);
+}, 33);
+window.engineCommand = (action, data = {}) => new Promise(resolve => {
+  const sender = ['start', 'switch'].includes(action) ? { ...worker, url: chrome.runtime.getURL('popup.html') } : worker;
+  engine({ target: 'engine', action, prefs, ...data }, sender, resolve);
+});
+window.finishHost = async () => {
+  const result = await window.engineCommand('stop');
+  clearInterval(paint);
+  await context.close();
+  return result;
+};
+await context.resume();
+window.hostStarted = await window.engineCommand('start');
+</script>

@@ -1,28 +1,166 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
-  <title>FluxShare — Assistir</title>
+  <meta name="color-scheme" content="dark light">
+  <title>NightShare — Transmissão</title>
+  <meta name="application-name" content="NightShare">
+  <meta name="description" content="Assista a transmiss?es privadas de tela e ?udio em tempo real.">
+  <meta name="theme-color" content="#0D0D12">
+  <link rel="icon" type="image/png" sizes="32x32" href="/brand/icons/32.png">
+  <link rel="icon" type="image/svg+xml" href="/src/brand/symbol.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png">
   <script type="module" src="/src/viewer.js"></script>
 </head>
 <body>
-  <main>
-    <header><span class="brand">FluxShare</span><span id="state" class="state">Convidado</span></header>
-    <h1>Assistir transmissão</h1>
-    <div class="stage">
-      <video id="video" controls playsinline hidden></video>
-      <div id="placeholder" class="viewer-controls">
-        <p id="status" role="status">Abra o link privado enviado pelo anfitrião.</p>
-        <button id="join" hidden>Entrar na transmissão</button>
+  <div id="announcement" class="sr-only" role="status"></div>
+
+  <header class="topbar">
+    <div class="brand"><img src="/src/brand/symbol.svg" alt="" width="30" height="30">NightShare</div>
+    <div class="top-actions">
+      <span class="live-badge" id="liveBadge" hidden><span></span>Ao vivo</span>
+      <span class="audience" id="audience" hidden><svg aria-hidden="true"><use href="#people"/></svg><span id="headCount"></span></span>
+      <button class="icon-button" id="togglePanel" type="button" aria-controls="panel" aria-expanded="true" aria-label="Recolher configurações" title="Recolher configurações"><svg aria-hidden="true"><use href="#panelIcon"/></svg></button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <main class="stage" id="player" aria-label="Player da transmissão" tabindex="-1">
+      <video id="video" playsinline tabindex="-1" hidden></video>
+      <div id="placeholder" class="entry" data-state="invite">
+        <span class="entry-icon" aria-hidden="true"><svg class="invite-icon"><use href="#mark"/></svg><svg class="error-icon"><use href="#errorIcon"/></svg><span class="spinner"></span></span>
+        <h1 id="state" tabindex="-1">Convite privado</h1>
+        <p id="status" role="status">Entre para assistir à transmissão do NightShare.</p>
+        <div id="viewerPasswordField" hidden>
+          <label for="viewerPassword">Senha da sala</label>
+          <input id="viewerPassword" type="password" autocomplete="off" maxlength="72">
+        </div>
+        <div class="entry-actions">
+          <button class="primary" id="join" type="button" hidden>Entrar na transmissão</button>
+          <button class="secondary" id="cancel" type="button" hidden>Cancelar</button>
+        </div>
       </div>
-    </div>
-    <div class="viewer-actions">
-      <button id="play" hidden>Reproduzir</button>
-      <button id="leave" class="secondary" hidden>Sair da transmissão</button>
-    </div>
-  </main>
+      <div id="playbackNotice" class="playback-notice" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <p id="playbackStatus" role="status"></p>
+        <button class="primary" id="resume" type="button" hidden>Reproduzir</button>
+      </div>
+      <p id="playerFeedback" class="notification player-feedback" role="status" hidden></p>
+      <section id="playerStats" class="player-stats" aria-label="Estatísticas da transmissão" hidden>
+        <h2>Estatísticas da transmissão</h2>
+        <dl class="rows">
+          <div><dt>Resolução recebida</dt><dd data-stat="resolution">—</dd></div>
+          <div><dt>FPS recebidos</dt><dd data-stat="frames">—</dd></div>
+          <div><dt>Bitrate de vídeo</dt><dd data-stat="receiveRate">—</dd></div>
+          <div><dt>Latência (RTT)</dt><dd data-stat="latency">—</dd></div>
+          <div><dt>Perda de pacotes</dt><dd data-stat="loss">—</dd></div>
+          <div><dt>Codec de vídeo</dt><dd data-stat="codec">—</dd></div>
+          <div><dt>Codec de áudio</dt><dd data-stat="audioCodec">—</dd></div>
+          <div><dt>Quadros descartados</dt><dd data-stat="dropped">—</dd></div>
+          <div><dt>Conexão</dt><dd data-stat="health">Indisponível</dd></div>
+        </dl>
+      </section>
+      <div id="playerChrome" class="player-chrome" hidden>
+        <section id="playerMenu" class="player-menu" aria-label="Configurações do player" hidden>
+          <label for="playerQuality">Qualidade do vídeo</label>
+          <select id="playerQuality" aria-describedby="playerQualityActual playerQualityNote" disabled><option value="auto">Automática</option></select>
+          <p id="playerQualityActual">Recebida: —</p>
+          <p id="playerQualityNote" role="status"></p>
+          <label class="player-menu-action"><input id="showStats" type="checkbox"> Estatísticas da transmissão</label>
+          <button class="player-menu-action" id="showHelp" type="button">Atalhos de teclado <kbd>?</kbd></button>
+        </section>
+        <div class="player-bar" id="playerControls" role="group" aria-label="Controles do player">
+          <div class="player-group">
+            <button id="playToggle" type="button" aria-label="Reproduzir" title="Reproduzir (K ou Espaço)"><svg aria-hidden="true"><use href="#icon-play"/></svg></button>
+            <button id="mute" type="button" aria-label="Silenciar áudio" title="Silenciar áudio (M)"><svg aria-hidden="true"><use href="#icon-volume"/></svg></button>
+            <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
+            <span id="playerLive" class="player-live" hidden><span></span>AO VIVO</span>
+            <span id="playerPaused" class="player-paused" hidden>Pausado</span>
+          </div>
+          <div class="player-group">
+            <button id="playerSettings" type="button" aria-label="Configurações do player" aria-expanded="false" aria-controls="playerMenu" title="Configurações do player"><svg aria-hidden="true"><use href="#icon-settings"/></svg></button>
+            <button id="pipToggle" type="button" aria-label="Picture-in-Picture" aria-pressed="false" title="Picture-in-Picture (P)" hidden><svg aria-hidden="true"><use href="#icon-pip"/></svg></button>
+            <button id="cinemaToggle" type="button" aria-label="Modo cinema" aria-pressed="false" title="Modo cinema (T)"><svg aria-hidden="true"><use href="#icon-cinema"/></svg></button>
+            <button id="fullscreenToggle" type="button" aria-label="Tela cheia" title="Tela cheia (F)"><svg aria-hidden="true"><use href="#icon-full"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <dialog id="shortcutHelp" class="shortcut-help" aria-labelledby="shortcutTitle">
+        <div class="shortcut-heading">
+          <h2 id="shortcutTitle">Atalhos de teclado</h2>
+          <form method="dialog"><button type="submit" autofocus aria-label="Fechar atalhos" title="Fechar atalhos"><svg aria-hidden="true"><use href="#icon-close"/></svg></button></form>
+        </div>
+        <dl class="rows">
+          <div><dt>Reproduzir ou pausar</dt><dd><kbd>K</kbd> <kbd>Espaço</kbd></dd></div>
+          <div><dt>Silenciar ou ativar áudio</dt><dd><kbd>M</kbd></dd></div>
+          <div id="volumeShortcut"><dt>Volume ±5%</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd></div>
+          <div><dt>Tela cheia</dt><dd><kbd>F</kbd></dd></div>
+          <div><dt>Modo cinema</dt><dd><kbd>T</kbd></dd></div>
+          <div id="pipShortcut"><dt>Picture-in-Picture</dt><dd><kbd>P</kbd></dd></div>
+          <div><dt>Fechar ou sair</dt><dd><kbd>Esc</kbd></dd></div>
+          <div><dt>Mostrar atalhos</dt><dd><kbd>?</kbd></dd></div>
+        </dl>
+      </dialog>
+    </main>
+
+    <aside id="panel" class="panel" aria-label="Configurações da transmissão">
+      <section>
+        <h2><svg class="section-icon" aria-hidden="true"><use href="#signal"/></svg>Transmissão</h2>
+        <dl class="rows">
+          <div><dt>Status</dt><dd id="connectionState">Convite privado</dd></div>
+          <div><dt>Espectadores</dt><dd id="viewerCount">—</dd></div>
+          <div><dt>Conexão</dt><dd id="health" class="health">Indisponível</dd></div>
+          <div><dt>Sua sessão</dt><dd id="duration">—</dd></div>
+        </dl>
+        <details class="diagnostics">
+          <summary>Detalhes da conexão</summary>
+          <dl class="rows">
+            <div><dt>Resolução recebida</dt><dd id="resolution">—</dd></div>
+            <div><dt>FPS recebidos</dt><dd id="frames">—</dd></div>
+            <div><dt>Bitrate de vídeo</dt><dd id="receiveRate">—</dd></div>
+            <div><dt>Latência (RTT)</dt><dd id="latency">—</dd></div>
+            <div><dt>Perda de pacotes</dt><dd id="loss">—</dd></div>
+            <div><dt>Codec de vídeo</dt><dd id="codec">—</dd></div>
+          </dl>
+        </details>
+      </section>
+      <section>
+        <h2><label for="quality"><svg class="section-icon" aria-hidden="true"><use href="#qualityIcon"/></svg>Qualidade do vídeo</label></h2>
+        <select id="quality" aria-describedby="actualQuality qualityNote" disabled><option value="auto">Automática</option></select>
+        <p class="meta" id="actualQuality">Recebida: —</p>
+        <p class="meta" id="qualityNote" role="status"></p>
+      </section>
+      <section>
+        <h2><label for="theme"><svg class="section-icon" aria-hidden="true"><use id="themeIcon" href="#screen"/></svg>Aparência</label></h2>
+        <select id="theme">
+          <option value="dark">Escuro</option>
+          <option value="light">Claro</option>
+          <option value="system" selected>Sistema</option>
+        </select>
+      </section>
+      <section id="viewerChatSection" hidden>
+        <details id="viewerChat">
+          <summary>Chat <span class="chat-count" hidden></span></summary>
+          <ol class="chat-log" aria-label="Mensagens do chat"></ol>
+          <form class="chat-form">
+            <input type="text" aria-label="Mensagem para a sala" autocomplete="off" maxlength="500" required>
+            <button class="secondary" type="submit">Enviar</button>
+          </form>
+          <p class="chat-status meta" role="status"></p>
+        </details>
+      </section>
+      <section>
+        <h2>Ações</h2>
+        <div class="panel-actions">
+          <button class="secondary" id="copy" type="button" disabled><svg aria-hidden="true"><use href="#copyIcon"/></svg>Copiar link da sala</button>
+          <button class="secondary danger" id="leave" type="button" disabled><svg aria-hidden="true"><use href="#leaveIcon"/></svg>Sair da transmissão</button>
+        </div>
+        <p class="notification viewer-notice" id="copyStatus" role="status" hidden></p>
+      </section>
+    </aside>
+  </div>
 </body>
 </html>

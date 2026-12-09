@@ -1,0 +1,27 @@
+﻿name: NightShare checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - name: Test migrations with isolated PostgreSQL
+        run: |
+          npm install --prefix "$RUNNER_TEMP/nightshare-db" --no-save @electric-sql/pglite@0.6.3
+          node tests/room-security.mjs "$RUNNER_TEMP/nightshare-db/node_modules/@electric-sql/pglite"
+      - run: npm run build
+      - run: npm run verify:dist

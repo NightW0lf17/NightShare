@@ -1,0 +1,63 @@
+﻿.popup { width: 348px; max-width: 100vw; }
+.popup main { padding: var(--space-4); }
+.popup header { padding-bottom: var(--space-3); }
+.popup .brand img { width: 27px; height: 27px; }
+.popup-settings { margin: 0; border-bottom: 1px solid var(--border); }
+.popup .popup-settings summary {
+  list-style: none; display: flex; align-items: center; gap: var(--space-2);
+  min-height: 41px; margin: 0; padding: 0 var(--space-1);
+  border-radius: var(--radius-sm); font-size: var(--text-sm);
+}
+.popup-settings summary::-webkit-details-marker { display: none; }
+.popup-settings summary > svg { color: var(--muted); }
+.popup-settings summary::after {
+  content: ""; width: 6px; height: 6px; margin-inline: auto 4px;
+  border-right: 1px solid var(--muted); border-bottom: 1px solid var(--muted);
+  transform: rotate(-45deg); transition: transform var(--fast) var(--ease);
+}
+.popup-settings[open] summary::after { transform: rotate(45deg); }
+.popup-settings summary:hover { background: var(--surface); }
+.popup-settings[open] > :not(summary) { animation: enter-ui var(--motion) var(--ease); }
+.popup-settings .settings-note:last-child { margin-bottom: var(--space-3); }
+.popup button { width: 100%; font-size: var(--text-sm); }
+.popup button svg { margin-inline-end: var(--space-1); }
+.popup #start, .popup #apply { margin-bottom: var(--space-3); }
+.popup #bitrate { margin-bottom: var(--space-2); }
+.live-card { padding-bottom: var(--space-3); }
+.live-metrics {
+  display: grid; grid-template-columns: 1fr 1fr;
+  margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius); background: var(--surface);
+}
+.live-metrics div + div { border-left: 1px solid var(--border); padding-inline-start: var(--space-3); }
+.live-metrics small { display: block; color: var(--muted); font-size: var(--text-xs); }
+.live-metrics strong { display: block; font-size: 1.16rem; font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.popup #source { overflow-wrap: anywhere; }
+.link-row, .live-actions, .quality-grid { display: grid; gap: var(--space-2); }
+.link-row { grid-template-columns: minmax(0, 1fr) auto; margin-bottom: var(--space-2); }
+.link-row input { font-size: var(--text-xs); text-overflow: ellipsis; }
+.link-row button { white-space: nowrap; }
+.live-actions, .quality-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.quality-grid select { margin-bottom: var(--space-2); }
+.popup #status { min-height: 1.4em; margin: var(--space-3) 0 0; }
+.popup:has(.state:is([data-phase="selecting"],[data-phase="starting"],[data-phase="switching"],[data-phase="stopping"])) header { position: relative; overflow: hidden; }
+.popup:has(.state:is([data-phase="selecting"],[data-phase="starting"],[data-phase="switching"],[data-phase="stopping"])) header::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--primary);
+  transform: translateX(-110%); animation: loading-bar 1s var(--ease) 3;
+}
+.popup .notification { position: sticky; bottom: var(--space-2); margin-block: var(--space-2) 0; }
+.popup #statsSummary, .popup .peer-stats p { white-space: pre-line; font-variant-numeric: tabular-nums; }
+.popup #peerStats { margin-bottom: var(--space-2); }
+.popup .peer-stats { border-top: 1px solid var(--border); padding-block: var(--space-2); font-size: var(--text-sm); }
+.popup .peer-stats p { margin: var(--space-1) 0 0; }
+.popup [role="switch"] {
+  appearance: none; flex: none; width: 34px; height: 20px; margin: 0;
+  background: var(--raised); border: 1px solid var(--control-border); border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; cursor: pointer;
+}
+.popup [role="switch"]::before { content: ""; border-radius: 50%; width: 12px; height: 12px; margin-left: 3px; background: var(--text); transition: transform var(--fast); }
+.popup [role="switch"]:checked { background: var(--primary); border-color: var(--primary); }
+.popup [role="switch"]:checked::before { transform: translateX(14px); background: var(--on-primary); }
+@media (prefers-reduced-motion: reduce) {
+  .popup-settings[open] > :not(summary), .popup header::after { animation: none !important; }
+}

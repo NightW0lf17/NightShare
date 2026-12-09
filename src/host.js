@@ -1,24 +1,16 @@
+import './design.css';
+import './icons.js';
 import './style.css';
 import { connectBackend, roomRequest, signaling } from './backend.js';
 import { createPeer } from './peer.js';
+import { profileFor } from './profiles.js';
 
 const get = (id) => document.getElementById(id);
 const { video, state, status, start, quality, fps, bitrate, audio, live, invite, copy, stop, audience, placeholder, estimate, captureInfo, settings } =
   Object.fromEntries(['video', 'state', 'status', 'start', 'quality', 'fps', 'bitrate', 'audio', 'live', 'invite', 'copy', 'stop', 'audience', 'placeholder', 'estimate', 'captureInfo', 'settings'].map(id => [id, get(id)]));
-const profiles = {
-  480: { width: 854, height: 480, mbps: 1.5 },
-  720: { width: 1280, height: 720, mbps: 3 },
-  1080: { width: 1920, height: 1080, mbps: 5 },
-  1440: { width: 2560, height: 1440, mbps: 10 },
-  2160: { width: 3840, height: 2160, mbps: 20 },
-};
 const preferenceKey = 'nightshare.preferences.v1';
 function selectedProfile() {
-  const base = profiles[quality.value];
-  const frameRate = Number(fps.value);
-  const automatic = base.mbps * (frameRate === 60 ? 1.6 : 1);
-  return { width: base.width, height: base.height, fps: frameRate,
-    bitrate: Math.round((bitrate.value === 'auto' ? automatic : Number(bitrate.value)) * 1_000_000) };
+  return profileFor({ quality: quality.value, fps: fps.value, bitrate: bitrate.value });
 }
 function updateEstimate() {
   const mbps = selectedProfile().bitrate / 1_000_000;
@@ -61,17 +53,19 @@ function removePeer(session, id, peer = session.peers.get(id)) {
 
 function handleSignal(session, message) {
   if (current !== session || !message || message.to !== 'host') return;
-  const { from, type, data } = message;
+  const { from, type, data, epoch } = message;
   if (typeof from !== 'string' || !/^[a-f0-9-]{36}$/.test(from)) return;
   let peer = session.peers.get(from);
   if (type === 'hello') {
-    if (peer) return;
-    const send = (kind, payload) => session.signal.send({ from: 'host', to: from, type: kind, data: payload });
+    if (peer && peer.epoch === epoch) return;
+    if (peer) removePeer(session, from, peer);
+    const send = (kind, payload) => session.signal.send({ from: 'host', to: from, type: kind, data: payload, epoch });
     if (session.peers.size >= maxViewers) {
       send('full').catch(() => {});
       return;
     }
     peer = createPeer(send, () => removePeer(session, from, peer));
+    peer.epoch = epoch;
     session.peers.set(from, peer);
     const pc = peer.connection;
     peer.timeout = setTimeout(() => removePeer(session, from, peer), 25_000);
@@ -101,7 +95,7 @@ function handleSignal(session, message) {
       await send('offer', pc.localDescription.toJSON());
     });
   }
-  if (!peer) return;
+  if (!peer || peer.epoch !== epoch) return;
   if (type === 'answer' && data?.type === 'answer') peer.enqueue(() => peer.remote(data));
   if (type === 'ice' && data) peer.enqueue(() => peer.ice(data));
   if (type === 'leave') removePeer(session, from);
@@ -151,7 +145,7 @@ start.onclick = async () => {
     const { width, height, fps } = session.profile;
     session.stream = await navigator.mediaDevices.getDisplayMedia({
       video: { width: { ideal: width, max: width }, height: { ideal: height, max: height }, frameRate: { ideal: fps, max: fps } },
-      audio: audio.checked,
+      audio: audio.checked ? { channelCount: { ideal: 2 }, suppressLocalAudioPlayback: false } : false,
       systemAudio: audio.checked ? 'include' : 'exclude',
       selfBrowserSurface: 'exclude',
     });

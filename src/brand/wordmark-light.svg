@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 32">
+  <rect width="32" height="32" rx="8" fill="#7C3AED"/><path d="M10 22V10l12 12v-7" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="10" r="1.7" fill="#FFFFFF"/><text x="42" y="23" font-family="system-ui, sans-serif" font-size="22" font-weight="750" letter-spacing="-.65" fill="#18181B">NightShare</text>
+</svg>

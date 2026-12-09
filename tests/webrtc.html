@@ -1,0 +1,124 @@
+﻿<!doctype html>
+<meta charset="utf-8">
+<title>NightShare WebRTC smoke test</title>
+<button>Run WebRTC smoke test</button>
+<pre></pre>
+<script type="module">
+import { encodingLimits, profileFor, viewerPreference } from '../src/profiles.js';
+import { preferStereo } from '../src/opus.js';
+import { readStats } from '../src/stream-stats.js';
+
+const button = document.querySelector('button');
+const output = document.querySelector('pre');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function check(condition, name) {
+  if (!condition) throw new Error(name);
+  output.textContent += name + '\n';
+}
+async function until(read, predicate) {
+  for (let i = 0; i < 30; i++) {
+    const result = await read();
+    if (predicate(result)) return result;
+    await wait(250);
+  }
+  throw new Error('Timed out waiting for media or statistics');
+}
+
+button.onclick = async () => {
+  button.disabled = true;
+  output.textContent = '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280;
+  canvas.height = 720;
+  const drawing = canvas.getContext('2d');
+  const stream = canvas.captureStream(60);
+  const video = stream.getVideoTracks()[0];
+  const context = new AudioContext();
+  const audio = context.createMediaStreamDestination();
+  const merger = context.createChannelMerger(2);
+  for (const [channel, frequency] of [440, 660].entries()) {
+    const oscillator = context.createOscillator();
+    oscillator.frequency.value = frequency;
+    oscillator.connect(merger, 0, channel);
+    oscillator.start();
+  }
+  merger.connect(audio);
+  stream.addTrack(audio.stream.getAudioTracks()[0]);
+  const connections = [];
+  let frame = 0;
+  const paint = setInterval(() => {
+    drawing.fillStyle = '#283040';
+    drawing.fillRect(0, 0, canvas.width, canvas.height);
+    drawing.fillStyle = '#cab9fd';
+    drawing.fillRect(frame++ % 1150, 40, 120, 640);
+  }, 16);
+  const host = profileFor({ quality: 720, fps: 60 });
+  const capture = { width: canvas.width, height: canvas.height, frameRate: 60 };
+  try {
+    await context.resume();
+    const peers = await Promise.all([null, viewerPreference({ quality: 480, fps: 30 })].map(async preference => {
+      const sender = new RTCPeerConnection();
+      const viewer = new RTCPeerConnection();
+      connections.push(sender, viewer);
+      const outbound = sender.addTransceiver(video, {
+        direction: 'sendonly', streams: [stream], sendEncodings: [encodingLimits(host, capture, preference)],
+      }).sender;
+      sender.addTransceiver(stream.getAudioTracks()[0], { direction: 'sendonly', streams: [stream] });
+      sender.createDataChannel('nightshare-quality-v1');
+      const incoming = document.createElement('video');
+      incoming.muted = true;
+      viewer.ontrack = event => {
+        incoming.srcObject = event.streams[0];
+        void incoming.play().catch(() => {});
+      };
+      await sender.setLocalDescription(await sender.createOffer());
+      await until(() => sender.iceGatheringState, state => state === 'complete');
+      await viewer.setRemoteDescription(sender.localDescription);
+      await viewer.setLocalDescription(preferStereo(await viewer.createAnswer()));
+      await until(() => viewer.iceGatheringState, state => state === 'complete');
+      await sender.setRemoteDescription(viewer.localDescription);
+      return { sender, viewer, outbound, incoming };
+    }));
+    const measure = peer => {
+      const upload = new Map();
+      let previous;
+      return async () => {
+        const sample = readStats(await peer.sender.getStats(), previous, upload);
+        previous = sample.previous;
+        return sample;
+      };
+    };
+    const [first, second] = peers;
+    const sampleFirst = measure(first), sampleSecond = measure(second);
+    const full = await until(sampleFirst, ({ metrics }) => metrics.width === 1280 && metrics.videoRate > 0 && metrics.audioCodec);
+    const reduced = await until(sampleSecond, ({ metrics }) => metrics.height > 0 && metrics.height <= 480 && metrics.videoRate > 0);
+    check(full.metrics.height === 720 && reduced.metrics.width <= 854, 'Independent 720p and 480p WebRTC senders');
+    check(full.metrics.audioCodec.toLowerCase() === 'audio/opus' && full.uploadDelta > 0, 'Opus and real RTP/transport counters');
+    check(first.viewer.getReceivers().find(receiver => receiver.track.kind === 'audio').track.getSettings().channelCount === 2,
+      'Chrome negotiated a stereo receiver');
+    const params = first.outbound.getParameters();
+    Object.assign(params.encodings[0], encodingLimits(profileFor({ quality: 480, fps: 30, bitrate: 1 }), capture, null));
+    await first.outbound.setParameters(params);
+    await until(sampleFirst, ({ metrics }) => metrics.height > 0 && metrics.height <= 480 && metrics.fps > 0 && metrics.fps <= 32);
+    check(first.outbound.getParameters().encodings[0].maxBitrate === 1e6 && first.sender.connectionState === 'connected',
+      'Live reduction to 480p/30 with a 1 Mbps ceiling and the original connection');
+    const restored = first.outbound.getParameters();
+    Object.assign(restored.encodings[0], encodingLimits(host, capture, null));
+    await first.outbound.setParameters(restored);
+    await until(sampleFirst, ({ metrics }) => metrics.width === 1280 && metrics.audioCodec);
+    check(first.sender.connectionState === 'connected' && second.sender.connectionState === 'connected',
+      'Resolution recovery with both viewers connected and audio still negotiated');
+  } catch (error) {
+    output.textContent += 'FAIL: ' + error.message + '\n';
+  } finally {
+    clearInterval(paint);
+    connections.forEach(connection => connection.close());
+    stream.getTracks().forEach(track => track.stop());
+    await context.close();
+    check(connections.every(connection => connection.signalingState === 'closed') &&
+      stream.getTracks().every(track => track.readyState === 'ended'), 'Tracks and connections released');
+    output.dataset.done = 'true';
+    button.disabled = false;
+  }
+};
+</script>

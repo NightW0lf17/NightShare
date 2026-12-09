@@ -3,26 +3,91 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NightShare</title><script type="module" src="/src/popup.js"></script></head>
 <body class="popup">
 <main>
-  <header><span class="brand">NightShare</span><span class="state" id="state" data-phase="idle">Pronto</span></header>
-  <section id="live" class="live-card" hidden>
+  <header><span class="brand"><img src="/src/brand/symbol.svg" alt="" width="27" height="27">NightShare</span><span class="state" id="state" data-phase="idle">Pronto</span></header>
+  <details class="settings popup-settings" open>
+    <summary><svg aria-hidden="true"><use href="#screen"/></svg>Transmissão</summary>
+    <section id="live" class="live-card" hidden>
     <div class="live-metrics"><div><small>Espectadores</small><strong id="viewers">0</strong></div><div><small>Duração</small><strong id="duration">00:00:00</strong></div></div>
     <p id="source" class="settings-note"></p><p id="audioState" class="settings-note"></p>
-    <label for="invite">Link privado da sala</label><input id="invite" readonly>
-    <button id="copy">Copiar link</button>
-    <button id="switch" class="secondary">Alterar fonte</button>
-    <button id="stop" class="danger">Encerrar transmissão</button>
-  </section>
-  <details class="settings popup-settings" open>
-    <summary>Qualidade e áudio</summary>
-    <label for="quality">Resolução máxima</label>
-    <select id="quality"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K · 2160p</option></select>
-    <label for="fps">FPS</label><select id="fps"><option value="30">30 FPS</option><option value="60" selected>60 FPS</option></select>
-    <label for="bitrate">Bitrate por espectador</label><select id="bitrate"><option value="auto">Automático</option><option value="2">2 Mbps</option><option value="4">4 Mbps</option><option value="6">6 Mbps</option><option value="8">8 Mbps</option><option value="12">12 Mbps</option><option value="16">16 Mbps</option><option value="24">24 Mbps</option><option value="35">35 Mbps</option></select>
-    <label class="check"><input id="audio" type="checkbox" checked> Compartilhar áudio da fonte</label>
-    <p id="estimate" class="settings-note"></p>
-    <p class="settings-note">Para áudio, escolha uma fonte compatível e confirme a opção de compartilhar áudio no seletor do navegador. Não usamos microfone.</p>
+    <label for="invite">Link privado da sala</label>
+    <div class="link-row">
+      <input id="invite" readonly>
+      <button id="copy" class="secondary" aria-label="Copiar link da sala"><svg aria-hidden="true"><use href="#copyIcon"/></svg>Copiar</button>
+    </div>
+    <div class="live-actions">
+      <button id="switch" class="secondary"><svg aria-hidden="true"><use href="#reconnect"/></svg>Alterar fonte</button>
+      <button id="stop" class="danger" aria-label="Encerrar transmissão"><svg aria-hidden="true"><use href="#stopIcon"/></svg>Encerrar</button>
+    </div>
+    </section>
+    <button id="start" class="primary" disabled><svg aria-hidden="true"><use href="#screen"/></svg>Escolher fonte e transmitir</button>
   </details>
-  <button id="start" disabled>Escolher fonte e transmitir</button>
-  <p id="status" role="status" aria-live="polite">Carregando…</p>
+  <details id="roomManagement" class="settings popup-settings" hidden>
+    <summary><svg aria-hidden="true"><use href="#icon-settings"/></svg>Gerenciar sala</summary>
+    <form id="roomSettings">
+      <label for="roomLimit">Limite de espectadores</label>
+      <select id="roomLimit"><option>1</option><option>2</option><option>3</option><option selected>4</option></select>
+      <label class="check"><input id="roomLocked" type="checkbox" role="switch"> Bloquear novas entradas</label>
+      <label class="check"><input id="roomChatEnabled" type="checkbox" role="switch"> Ativar chat</label>
+      <button class="primary" type="submit">Aplicar configurações</button>
+    </form>
+    <form id="roomPasswordForm">
+      <label for="roomPassword">Senha de acesso</label>
+      <input id="roomPassword" type="password" autocomplete="new-password" minlength="6" maxlength="72" required>
+      <p id="roomProtection" class="settings-note"></p>
+      <div class="live-actions">
+        <button class="secondary" type="submit">Salvar senha</button>
+        <button id="removePassword" class="secondary" type="button">Remover senha</button>
+      </div>
+    </form>
+    <button id="rotateInvite" class="secondary" type="button">Gerar novo link</button>
+    <button id="manageStop" class="danger" type="button">Encerrar sala</button>
+  </details>
+  <details id="roomParticipants" class="settings popup-settings" hidden>
+    <summary><svg aria-hidden="true"><use href="#people"/></svg>Espectadores</summary>
+    <div id="participantList"></div>
+    <button id="kickAll" class="danger" type="button">Remover todos</button>
+  </details>
+  <details id="hostChat" class="settings popup-settings" hidden>
+    <summary>Chat <span class="chat-count" hidden></span></summary>
+    <ol class="chat-log" aria-label="Mensagens do chat"></ol>
+    <form class="chat-form">
+      <input type="text" aria-label="Mensagem para a sala" autocomplete="off" maxlength="500" required>
+      <button class="secondary" type="submit">Enviar</button>
+    </form>
+    <p class="chat-status settings-note" role="status"></p>
+  </details>
+  <details class="settings popup-settings">
+    <summary><svg aria-hidden="true"><use href="#qualityIcon"/></svg>Qualidade</summary>
+    <div class="quality-grid"><div><label for="quality">Resolução máxima</label>
+    <select id="quality"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K · 2160p</option></select>
+    </div><div><label for="fps">FPS</label><select id="fps"><option value="30">30 FPS</option><option value="60" selected>60 FPS</option></select>
+    </div></div><label for="profile">Perfil de transmissão</label><select id="profile"><option value="games">Jogos</option><option value="video">Vídeos e filmes</option><option value="text">Apresentações e leitura</option></select>
+    <label for="mode">Bitrate de vídeo</label><select id="mode"><option value="auto">Automático</option><option value="manual">Manual</option></select>
+    <div id="manualBitrate" hidden><label for="bitrate">Limite por espectador (1 a 35 Mbps)</label><input id="bitrate" type="number" required min="1" max="35" step="any" value="8"></div>
+    <p id="estimate" class="settings-note"></p>
+    <button id="apply" class="primary" hidden>Aplicar qualidade ao vivo</button>
+  </details>
+  <details class="settings popup-settings">
+    <summary><svg aria-hidden="true"><use href="#audio"/></svg>Áudio</summary>
+    <label class="check"><input id="audio" type="checkbox" role="switch" checked> Compartilhar áudio da fonte</label>
+    <p class="settings-note">A preferência é aplicada ao escolher uma fonte. Confirme o compartilhamento de áudio no seletor do navegador.</p>
+  </details>
+  <details id="statistics" class="settings popup-settings">
+    <summary><svg aria-hidden="true"><use href="#statsIcon"/></svg>Estatísticas da transmissão</summary>
+    <p id="statsSummary" class="settings-note"></p>
+    <div id="peerStats"></div>
+  </details>
+  <p id="status" class="settings-note" role="status">Carregando…</p>
+  <p id="popupNotice" class="notification" role="status" hidden></p>
+  <dialog id="roomConfirmation" aria-labelledby="roomConfirmationTitle">
+    <form method="dialog">
+      <h2 id="roomConfirmationTitle">Confirmar ação</h2>
+      <p id="roomConfirmationText"></p>
+      <div class="live-actions">
+        <button class="secondary" value="cancel" autofocus>Cancelar</button>
+        <button class="danger" value="confirm">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 </body></html>
