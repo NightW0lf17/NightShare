@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>FluxShare — Assistir</title>
+  <script type="module" src="/src/viewer.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="brand">FluxShare</span><span id="state" class="state">Convidado</span></header>
+    <h1>Assistir transmissão</h1>
+    <div class="stage">
+      <video id="video" controls playsinline hidden></video>
+      <div id="placeholder" class="viewer-controls">
+        <p id="status" role="status">Abra o link privado enviado pelo anfitrião.</p>
+        <button id="join" hidden>Entrar na transmissão</button>
+      </div>
+    </div>
+    <div class="viewer-actions">
+      <button id="play" hidden>Reproduzir</button>
+      <button id="leave" class="secondary" hidden>Sair da transmissão</button>
+    </div>
+  </main>
+</body>
+</html>

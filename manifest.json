@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "FluxShare",
+  "version": "0.1.0",
+  "description": "Compartilhe sua tela e áudio em tempo real com um link privado.",
+  "action": { "default_title": "Abrir FluxShare" },
+  "background": { "service_worker": "background.js", "type": "module" }
+}

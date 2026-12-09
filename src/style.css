@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #f1f0f7;
+  background: #131219;
+  --muted: #b7b4c6;
+  --line: #343144;
+  --accent: #c1acff;
+}
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 1440px; margin: auto; padding: 24px clamp(16px, 4vw, 64px) 40px; }
+header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+.brand { color: var(--accent); font-size: 1.35rem; font-weight: 800; letter-spacing: -.055em; }
+.state { border: 1px solid var(--line); color: var(--muted); border-radius: 99px; padding: 5px 12px; font-size: .85rem; }
+h1 { margin: 32px 0 20px; font-size: clamp(1.8rem, 4vw, 3rem); letter-spacing: -.04em; }
+h2 { font-size: 1.14rem; margin: 0 0 20px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 310px); gap: 18px; align-items: start; }
+.stage { background: #0b0a0e; border: 1px solid var(--line); border-radius: 16px; aspect-ratio: 16 / 9; min-height: 230px; overflow: hidden; display: grid; place-items: center; text-align: center; }
+.stage p { padding-inline: 18px; }
+video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.panel { background: #1d1b27; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+p { color: var(--muted); line-height: 1.5; }
+label { display: block; margin-bottom: 7px; font-size: .9rem; }
+.check { display: flex; align-items: center; gap: 8px; margin: 16px 0; }
+input, select, button { font: inherit; }
+input[type="checkbox"] { accent-color: var(--accent); }
+input[readonly], select { width: 100%; background: #131219; border: 1px solid var(--line); border-radius: 8px; padding: 9px; }
+button { border: 1px solid transparent; border-radius: 8px; padding: 10px 14px; color: #1b1132; background: var(--accent); font-weight: 700; cursor: pointer; }
+button:hover { filter: brightness(1.12); }
+button:disabled { opacity: .55; cursor: wait; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.panel button { width: 100%; }
+.actions button { margin-top: 8px; }
+.secondary { color: #f1f0f7; background: transparent; border-color: var(--line); }
+.viewer-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 14px; }
+@media (max-width: 740px) { .layout { grid-template-columns: 1fr; } }

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FluxShare — Transmitir</title>
+  <script type="module" src="/src/host.js"></script>
+</head>
+<body>
+  <main>
+    <header><span class="brand">FluxShare</span><span id="state" class="state">Pronto</span></header>
+    <h1>Compartilhar tela</h1>
+    <div class="layout">
+      <div class="stage">
+        <video id="video" autoplay muted playsinline hidden></video>
+        <p id="placeholder">A prévia aparece aqui quando você escolher uma tela, janela ou aba.</p>
+      </div>
+      <section class="panel" aria-label="Controles da transmissão">
+        <h2>Transmissão</h2>
+        <label for="quality">Qualidade desejada</label>
+        <select id="quality">
+          <option value="1080">1080p · 60 FPS</option>
+          <option value="720">720p · 30 FPS</option>
+        </select>
+        <label class="check"><input id="audio" type="checkbox" checked> Compartilhar áudio da fonte</label>
+        <button id="start">Escolher fonte e transmitir</button>
+        <p id="status" role="status">O navegador abre o seletor de compartilhamento.</p>
+        <div id="live" class="actions" hidden>
+          <label for="invite">Link privado</label>
+          <input id="invite" readonly>
+          <button id="copy">Copiar link</button>
+          <p id="audience"></p>
+          <button id="stop" class="secondary">Encerrar transmissão</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
