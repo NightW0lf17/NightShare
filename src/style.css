@@ -46,3 +46,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .popup header { padding-bottom: 12px; }
 .popup button { width: 100%; margin-top: 8px; }
 .popup p { font-size: .88rem; }
+
+.popup { width: 350px; }
+.popup main { padding: 18px; }
+.popup-settings { border-top: 1px solid var(--line); padding-top: 14px; margin: 14px 0; }
+.live-card { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #1d1b27; }
+.live-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.live-metrics small { display: block; color: var(--muted); margin-bottom: 4px; }
+.live-metrics strong { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.state[data-phase="live"], .state[data-phase="switching"], .audio-active { color: #86efac; }
+.state[data-phase="error"] { color: #fca5a5; }
+.state[data-phase="selecting"], .state[data-phase="starting"], .state[data-phase="reconnecting"] { color: #fde68a; }
+.danger { color: #fca5a5; background: transparent; border-color: #7f1d1d; }
+.popup #source { overflow-wrap: anywhere; }
+.popup #status { margin-bottom: 0; }
