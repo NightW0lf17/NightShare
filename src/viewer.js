@@ -4,6 +4,7 @@ import './viewer.css';
 import './live-player.css';
 import './room.css';
 import { createPeer } from './peer.js';
+import { loadTurnServers } from './turn.js';
 import { preferStereo } from './opus.js';
 import { profiles } from './profiles.js';
 import { readReceiveStats } from './stream-stats.js';
@@ -329,7 +330,7 @@ function attempt(session) {
   }
   const id = crypto.randomUUID();
   const send = (type, data) => session.signal.send({ from: id, to: 'host', type, data });
-  const peer = createPeer(send, retry);
+  const peer = createPeer(send, retry, session.iceServers);
   session.id = id;
   session.peer = peer;
   session.send = send;
@@ -424,6 +425,8 @@ get('join').onclick = async () => {
     }
     if (access?.status !== 'ok') return finish(session, Object.hasOwn(labels, access?.status) ? access.status : 'error');
     const room = session.room = access.room;
+    session.iceServers = await loadTurnServers(client, room, 'viewer');
+    if (current !== session) return;
     session.signal = signaling(client, room, message => receive(session, message), ready => {
       if (current !== session) return;
       if (ready) attempt(session);

@@ -3,6 +3,7 @@ import './icons.js';
 import './style.css';
 import { connectBackend, roomRequest, signaling } from './backend.js';
 import { createPeer } from './peer.js';
+import { loadTurnServers } from './turn.js';
 import { profileFor } from './profiles.js';
 
 const get = (id) => document.getElementById(id);
@@ -64,7 +65,7 @@ function handleSignal(session, message) {
       send('full').catch(() => {});
       return;
     }
-    peer = createPeer(send, () => removePeer(session, from, peer));
+    peer = createPeer(send, () => removePeer(session, from, peer), session.iceServers);
     peer.epoch = epoch;
     session.peers.set(from, peer);
     const pc = peer.connection;
@@ -158,6 +159,7 @@ start.onclick = async () => {
     session.client = await connectBackend();
     const room = await roomRequest(session.client, 'flux_create');
     session.room = room.id;
+    session.iceServers = await loadTurnServers(session.client, room.id, 'host');
     if (track.readyState === 'ended') return await finish(session, 'Compartilhamento encerrado.');
     session.signal = signaling(session.client, room.id, message => handleSignal(session, message), ready => {
       if (current === session && !live.hidden) {

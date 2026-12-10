@@ -10,7 +10,7 @@ export const optimizations = {
   video: { hint: 'motion', degradation: 'balanced', scaling: [1, 1, 1.25, 1.5, 2], fps: [1, 1, 0.85, 0.75, 0.6] },
   text: { hint: 'text', degradation: 'maintain-resolution', scaling: [1, 1, 1, 1, 1.25], fps: [1, 0.75, 0.5, 0.4, 0.3] },
 };
-const validBitrate = value => Number.isFinite(value) && value >= 1 && value <= 35;
+const validBitrate = value => Number.isFinite(value) && value >= 0.25 && value <= 35;
 export function normalizePreferences(input = {}) {
   input ??= {};
   const quality = ['string', 'number'].includes(typeof input.quality) ? String(input.quality) : '';

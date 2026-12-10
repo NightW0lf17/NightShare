@@ -1,6 +1,6 @@
-export function createPeer(send, onError) {
+export function createPeer(send, onError, relayServers = []) {
   const stun = import.meta.env?.VITE_STUN_URL || 'stun:stun.l.google.com:19302';
-  const connection = new RTCPeerConnection({ iceServers: [{ urls: stun }] });
+  const connection = new RTCPeerConnection({ iceServers: [{ urls: stun }, ...relayServers], iceTransportPolicy: 'all' });
   let pending = [];
   let work = Promise.resolve();
   let descriptionSent = false;

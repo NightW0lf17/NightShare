@@ -58,12 +58,13 @@
   </details>
   <details class="settings popup-settings">
     <summary><svg aria-hidden="true"><use href="#qualityIcon"/></svg>Qualidade</summary>
+    <button id="weakInternet" class="secondary" type="button">Internet fraca · 480p / 0,6 Mbps</button>
     <div class="quality-grid"><div><label for="quality">Resolução máxima</label>
     <select id="quality"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">4K · 2160p</option></select>
     </div><div><label for="fps">FPS</label><select id="fps"><option value="30">30 FPS</option><option value="60" selected>60 FPS</option></select>
     </div></div><label for="profile">Perfil de transmissão</label><select id="profile"><option value="games">Jogos</option><option value="video">Vídeos e filmes</option><option value="text">Apresentações e leitura</option></select>
     <label for="mode">Bitrate de vídeo</label><select id="mode"><option value="auto">Automático</option><option value="manual">Manual</option></select>
-    <div id="manualBitrate" hidden><label for="bitrate">Limite por espectador (1 a 35 Mbps)</label><input id="bitrate" type="number" required min="1" max="35" step="any" value="8"></div>
+    <div id="manualBitrate" hidden><label for="bitrate">Limite por espectador (0,25 a 35 Mbps)</label><input id="bitrate" type="number" required min="0.25" max="35" step="any" value="8"></div>
     <p id="estimate" class="settings-note"></p>
     <button id="apply" class="primary" hidden>Aplicar qualidade ao vivo</button>
   </details>

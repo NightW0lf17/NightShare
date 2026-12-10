@@ -37,7 +37,7 @@ const dimensions = ({ width, height }) => width && height ? width + ' × ' + hei
 const valid = () => get('mode').value === 'auto' || get('bitrate').validity.valid;
 function estimate() {
   get('manualBitrate').hidden = get('mode').value !== 'manual';
-  get('estimate').textContent = valid() ? 'Até ' + display(profileFor(preferences()).bitrate, 'Mbps', 1e6) + ' de vídeo por espectador.' : 'Informe um limite entre 1 e 35 Mbps.';
+  get('estimate').textContent = valid() ? 'Até ' + display(profileFor(preferences()).bitrate, 'Mbps', 1e6) + ' de vídeo por espectador.' : 'Informe um limite entre 0,25 e 35 Mbps.';
 }
 try {
   const saved = JSON.parse(localStorage.getItem(key) || '{}');
@@ -52,6 +52,11 @@ for (const control of controls) control.addEventListener('change', () => {
   }
   estimate();
 });
+get('weakInternet').onclick = () => {
+  setPreferences({ quality: '480', fps: '30', bitrate: '0.6', profile: 'video', audio: get('audio').checked });
+  try { localStorage.setItem(key, JSON.stringify({ ...preferences(), manualBitrate: '0.6' })); } catch {}
+  estimate();
+};
 const labels = { idle:'Pronto', selecting:'Selecionando', starting:'Conectando', live:'Ao vivo', switching:'Trocando fonte', reconnecting:'Reconectando', stopping:'Encerrando', error:'Falha' };
 const health = { excellent: 'Excelente', good: 'Boa', unstable: 'Instável', poor: 'Ruim' };
 function renderStats(data) {
