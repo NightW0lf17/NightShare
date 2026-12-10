@@ -4,6 +4,7 @@ import './viewer.css';
 import './live-player.css';
 import './room.css';
 import { createPeer } from './peer.js';
+import { loadTurnServers } from './turn.js';
 import { preferStereo } from './opus.js';
 import { profiles } from './profiles.js';
 import { readReceiveStats } from './stream-stats.js';
@@ -311,11 +312,25 @@ async function sample(session) {
 }
 
 function attempt(session) {
-  if (current !== session || !session.signal?.ready || session.peer) return;
+  if (current !== session || session.peer) return;
   clearTimeout(session.timeout);
+  if (!session.signal?.ready) {
+    session.timeout = setTimeout(() => {
+      if (current === session && !session.peer) {
+        if (session.signal?.ready) attempt(session);
+        else finish(session, 'error', 'O serviço de sinalização não respondeu. Verifique sua internet e tente novamente.');
+      }
+    }, 30000);
+    return;
+  }
+  session.attempts = (session.attempts ?? 0) + 1;
+  if (session.attempts > 4) {
+    finish(session, 'error', 'A conexão WebRTC não foi estabelecida após quatro tentativas. Verifique a rede ou tente novamente.');
+    return;
+  }
   const id = crypto.randomUUID();
   const send = (type, data) => session.signal.send({ from: id, to: 'host', type, data });
-  const peer = createPeer(send, retry);
+  const peer = createPeer(send, retry, session.iceServers);
   session.id = id;
   session.peer = peer;
   session.send = send;
@@ -325,11 +340,11 @@ function attempt(session) {
     if (session.peer !== peer || current !== session) return;
     clearPeer(session);
     renderState(session.started ? 'reconnecting' : 'waiting');
-    session.timeout = setTimeout(() => attempt(session), 2500);
+    session.timeout = setTimeout(() => attempt(session), Math.min(10000, 1500 * 2 ** Math.max(0, session.attempts - 1)));
   }
   function deadline() {
     clearTimeout(session.timeout);
-    session.timeout = setTimeout(retry, 12000);
+    session.timeout = setTimeout(retry, 30000);
   }
 
   pc.ondatachannel = ({ channel }) => attachQuality(session, peer, channel);
@@ -342,6 +357,7 @@ function attempt(session) {
       clearTimeout(session.timeout);
       const recovered = Boolean(session.started);
       session.started ??= Date.now();
+      session.attempts = 0;
       renderState('live');
       if (recovered) player.notify('Conexão recuperada.');
       renderCount(session.viewers);
@@ -382,7 +398,7 @@ function receive(session, message) {
         if (stereo === answer || pc.signalingState !== 'have-remote-offer') throw error;
         await pc.setLocalDescription(answer);
       }
-      if (session.peer === peer) await session.send('answer', pc.localDescription.toJSON());
+      if (session.peer === peer) await peer.sendDescription('answer', pc.localDescription.toJSON());
     });
   }
   if (type === 'ice' && data) peer.enqueue(() => peer.ice(data));
@@ -409,6 +425,8 @@ get('join').onclick = async () => {
     }
     if (access?.status !== 'ok') return finish(session, Object.hasOwn(labels, access?.status) ? access.status : 'error');
     const room = session.room = access.room;
+    session.iceServers = await loadTurnServers(client, room, 'viewer');
+    if (current !== session) return;
     session.signal = signaling(client, room, message => receive(session, message), ready => {
       if (current !== session) return;
       if (ready) attempt(session);

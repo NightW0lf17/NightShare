@@ -3,6 +3,7 @@ import './icons.js';
 import './style.css';
 import { connectBackend, roomRequest, signaling } from './backend.js';
 import { createPeer } from './peer.js';
+import { loadTurnServers } from './turn.js';
 import { profileFor } from './profiles.js';
 
 const get = (id) => document.getElementById(id);
@@ -64,16 +65,16 @@ function handleSignal(session, message) {
       send('full').catch(() => {});
       return;
     }
-    peer = createPeer(send, () => removePeer(session, from, peer));
+    peer = createPeer(send, () => removePeer(session, from, peer), session.iceServers);
     peer.epoch = epoch;
     session.peers.set(from, peer);
     const pc = peer.connection;
-    peer.timeout = setTimeout(() => removePeer(session, from, peer), 25_000);
+    peer.timeout = setTimeout(() => removePeer(session, from, peer), 40_000);
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') clearTimeout(peer.timeout);
       if (pc.connectionState === 'disconnected') {
         clearTimeout(peer.timeout);
-        peer.timeout = setTimeout(() => removePeer(session, from, peer), 10_000);
+        peer.timeout = setTimeout(() => removePeer(session, from, peer), 30_000);
       }
       if (['failed', 'closed'].includes(pc.connectionState)) removePeer(session, from, peer);
       renderAudience(session);
@@ -92,7 +93,7 @@ function handleSignal(session, message) {
         }
       }
       await pc.setLocalDescription(await pc.createOffer());
-      await send('offer', pc.localDescription.toJSON());
+      await peer.sendDescription('offer', pc.localDescription.toJSON());
     });
   }
   if (!peer || peer.epoch !== epoch) return;
@@ -158,6 +159,7 @@ start.onclick = async () => {
     session.client = await connectBackend();
     const room = await roomRequest(session.client, 'flux_create');
     session.room = room.id;
+    session.iceServers = await loadTurnServers(session.client, room.id, 'host');
     if (track.readyState === 'ended') return await finish(session, 'Compartilhamento encerrado.');
     session.signal = signaling(session.client, room.id, message => handleSignal(session, message), ready => {
       if (current === session && !live.hidden) {

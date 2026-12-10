@@ -15,7 +15,7 @@ test('all dimensions, FPS and automatic bitrate references', () => {
 });
 
 test('manual range, migrated preferences and per-peer limits', () => {
-  for (const bitrate of [1, 4, 7.25, 35]) assert.equal(profileFor({ bitrate }).bitrate, bitrate * 1e6);
+  for (const bitrate of [0.25, 0.6, 1, 4, 7.25, 35]) assert.equal(profileFor({ bitrate }).bitrate, bitrate * 1e6);
   for (const bitrate of [0, 36, true, [], Infinity]) assert.equal(normalizePreferences({ bitrate }).bitrate, 'auto');
   assert.equal(normalizePreferences({ audio: false }).audio, false);
   assert.equal(viewerPreference({ quality: 'auto' }), null);

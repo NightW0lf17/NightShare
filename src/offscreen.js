@@ -1,6 +1,7 @@
 import { connectBackend, roomRequest, signaling } from './backend.js';
 import { createPeer } from './peer.js';
-import { availableQualities, encodingLimits, normalizePreferences, profileFor, profiles, viewerPreference } from './profiles.js';
+import { loadTurnServers } from './turn.js';
+import { availableQualities, encodingLimits, normalizePreferences, profileFor, viewerPreference } from './profiles.js';
 import { adapt, readStats } from './stream-stats.js';
 
 const maxViewers = 4;
@@ -188,14 +189,14 @@ function handleSignal(session, incoming) {
     if (peer) removePeer(session, from, peer);
     const send = (kind, payload) => session.signal.send({ from: 'host', to: from, type: kind, data: payload, epoch });
     if (session.peers.size >= maxViewers) { send('full').catch(() => {}); return; }
-    peer = createPeer(send, () => removePeer(session, from, peer));
+    peer = createPeer(send, () => removePeer(session, from, peer), session.iceServers);
     peer.epoch = epoch;
     peer.number = incoming.viewer || ++session.lastPeer;
     peer.adaptation = { level: 0, bad: 0, good: 0 };
     peer.upload = new Map();
     session.peers.set(from, peer);
     const pc = peer.connection;
-    peer.timeout = setTimeout(() => removePeer(session, from, peer), 25_000);
+    peer.timeout = setTimeout(() => removePeer(session, from, peer), 40_000);
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         clearTimeout(peer.timeout);
@@ -204,7 +205,7 @@ function handleSignal(session, incoming) {
       if (pc.connectionState === 'disconnected') {
         peer.sentState = undefined;
         clearTimeout(peer.timeout);
-        peer.timeout = setTimeout(() => removePeer(session, from, peer), 10_000);
+        peer.timeout = setTimeout(() => removePeer(session, from, peer), 30_000);
       }
       if (['failed','closed'].includes(pc.connectionState)) removePeer(session, from, peer);
       else publishAudience(session);
@@ -222,7 +223,7 @@ function handleSignal(session, incoming) {
       acceptViewerQuality(session, peer);
       await pc.setLocalDescription(await pc.createOffer());
       await setVideoLimits(session, peer);
-      await send('offer', pc.localDescription.toJSON());
+      await peer.sendDescription('offer', pc.localDescription.toJSON());
     });
   }
   if (!peer || peer.epoch !== epoch) return;
@@ -237,7 +238,7 @@ function handleSignal(session, incoming) {
 function release(stream) { stream?.getTracks().forEach(track => track.stop()); }
 async function acquire(prefs, profile) {
   const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { width: { max: profiles[2160].width }, height: { max: profiles[2160].height }, frameRate: { max: 60 } },
+    video: { width: { max: profile.width }, height: { max: profile.height }, frameRate: { max: profile.fps } },
     audio: prefs.audio ? { channelCount: { ideal: 2 }, suppressLocalAudioPlayback: false } : false,
     systemAudio: prefs.audio ? 'include' : 'exclude',
   });
@@ -291,6 +292,7 @@ async function start(prefs) {
     session.client = await connectBackend();
     const room = await roomRequest(session.client, 'flux_create');
     session.room = room.id;
+    session.iceServers = await loadTurnServers(session.client, room.id, 'host');
     if (session.capture.getVideoTracks()[0].readyState !== 'live') throw new Error('A captura foi encerrada.');
     session.signal = signaling(session.client, room.id, m => handleSignal(session, m), ready => {
       if (current === session && session.link && phase !== 'switching') publish(ready ? 'live' : 'reconnecting', ready ? audioMessage(session) : 'Reconectando à sala…');
@@ -385,7 +387,10 @@ async function updateQuality(prefs) {
   if (!session?.link) throw new Error('Nenhuma transmissão ativa.');
   session.prefs = { ...prefs, audio: session.prefs.audio };
   session.profile = profileFor(session.prefs);
-  session.stream.getVideoTracks()[0].contentHint = session.profile.optimization.hint;
+  const track = session.stream.getVideoTracks()[0];
+  track.contentHint = session.profile.optimization.hint;
+  // Bound the actual capture, not just each encoder, to avoid unnecessary GPU work.
+  await track.applyConstraints({ width: { max: session.profile.width }, height: { max: session.profile.height }, frameRate: { max: session.profile.fps } }).catch(() => {});
   const peers = [...session.peers.values()];
   await Promise.all(peers.map(peer => peer.enqueue(() => setVideoLimits(session, peer))));
   publishAudience(session);
