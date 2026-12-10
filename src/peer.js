@@ -3,14 +3,31 @@ export function createPeer(send, onError) {
   const connection = new RTCPeerConnection({ iceServers: [{ urls: stun }] });
   let pending = [];
   let work = Promise.resolve();
+  let descriptionSent = false;
+  let outgoing = [];
+
+  function sendCandidate(candidate) {
+    // A missed trickle must not close an established connection.
+    void send('ice', candidate).catch(() => {});
+  }
 
   connection.onicecandidate = ({ candidate }) => {
-    // A missed trickle during a signaling outage must not tear down an established stream.
-    if (candidate?.candidate) send('ice', candidate.toJSON()).catch(() => {});
+    if (!candidate?.candidate) return;
+    const value = candidate.toJSON();
+    if (descriptionSent) sendCandidate(value);
+    else if (outgoing.length < 256) outgoing.push(value);
   };
 
   return {
     connection,
+    async sendDescription(type, description) {
+      await send(type, description);
+      if (connection.signalingState === 'closed') return;
+      descriptionSent = true;
+      const candidates = outgoing;
+      outgoing = [];
+      for (const candidate of candidates) sendCandidate(candidate);
+    },
     enqueue(task) {
       work = work.then(() => {
         if (connection.signalingState !== 'closed') return task();
@@ -30,6 +47,7 @@ export function createPeer(send, onError) {
       connection.onicecandidate = null;
       connection.close();
       pending = [];
+      outgoing = [];
     },
   };
 }

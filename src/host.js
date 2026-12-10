@@ -68,12 +68,12 @@ function handleSignal(session, message) {
     peer.epoch = epoch;
     session.peers.set(from, peer);
     const pc = peer.connection;
-    peer.timeout = setTimeout(() => removePeer(session, from, peer), 25_000);
+    peer.timeout = setTimeout(() => removePeer(session, from, peer), 40_000);
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') clearTimeout(peer.timeout);
       if (pc.connectionState === 'disconnected') {
         clearTimeout(peer.timeout);
-        peer.timeout = setTimeout(() => removePeer(session, from, peer), 10_000);
+        peer.timeout = setTimeout(() => removePeer(session, from, peer), 30_000);
       }
       if (['failed', 'closed'].includes(pc.connectionState)) removePeer(session, from, peer);
       renderAudience(session);
@@ -92,7 +92,7 @@ function handleSignal(session, message) {
         }
       }
       await pc.setLocalDescription(await pc.createOffer());
-      await send('offer', pc.localDescription.toJSON());
+      await peer.sendDescription('offer', pc.localDescription.toJSON());
     });
   }
   if (!peer || peer.epoch !== epoch) return;

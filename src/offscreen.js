@@ -195,7 +195,7 @@ function handleSignal(session, incoming) {
     peer.upload = new Map();
     session.peers.set(from, peer);
     const pc = peer.connection;
-    peer.timeout = setTimeout(() => removePeer(session, from, peer), 25_000);
+    peer.timeout = setTimeout(() => removePeer(session, from, peer), 40_000);
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         clearTimeout(peer.timeout);
@@ -204,7 +204,7 @@ function handleSignal(session, incoming) {
       if (pc.connectionState === 'disconnected') {
         peer.sentState = undefined;
         clearTimeout(peer.timeout);
-        peer.timeout = setTimeout(() => removePeer(session, from, peer), 10_000);
+        peer.timeout = setTimeout(() => removePeer(session, from, peer), 30_000);
       }
       if (['failed','closed'].includes(pc.connectionState)) removePeer(session, from, peer);
       else publishAudience(session);
@@ -222,7 +222,7 @@ function handleSignal(session, incoming) {
       acceptViewerQuality(session, peer);
       await pc.setLocalDescription(await pc.createOffer());
       await setVideoLimits(session, peer);
-      await send('offer', pc.localDescription.toJSON());
+      await peer.sendDescription('offer', pc.localDescription.toJSON());
     });
   }
   if (!peer || peer.epoch !== epoch) return;

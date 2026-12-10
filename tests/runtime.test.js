@@ -63,7 +63,8 @@ test('late ICE signaling errors do not call peer teardown', async t => {
     else delete globalThis.RTCPeerConnection;
   });
   let sends = 0, failures = 0;
-  const peer = createPeer(async () => { sends++; throw new Error('outage'); }, () => { failures++; });
+  const peer = createPeer(async type => { if (type === 'ice') { sends++; throw new Error('outage'); } }, () => { failures++; });
+  await peer.sendDescription('offer', { type: 'offer', sdp: 'v=0' });
   peer.connection.onicecandidate({ candidate: { candidate: 'candidate:test', toJSON: () => ({}) } });
   peer.connection.onicecandidate({ candidate: { candidate: '', toJSON: () => ({}) } });
   await Promise.resolve();
@@ -78,4 +79,26 @@ test('corrupt preferences do not prevent startup', () => {
   const corrupt = { toString: null };
   assert.deepEqual(normalizePreferences({ quality: corrupt, fps: corrupt, profile: corrupt, bitrate: '0' }),
     { quality: '1080', fps: '60', profile: 'video', bitrate: 'auto', audio: true });
+});
+
+
+test('local ICE waits for the offer or answer to be delivered', async t => {
+  const Native = globalThis.RTCPeerConnection;
+  globalThis.RTCPeerConnection = class { close() {} };
+  t.after(() => { if (Native) globalThis.RTCPeerConnection = Native; else delete globalThis.RTCPeerConnection; });
+  const sent = [];
+  let delivered;
+  const peer = createPeer(async type => {
+    sent.push(type);
+    if (type === 'offer') await new Promise(resolve => { delivered = resolve; });
+  }, error => { throw error; });
+  const candidate = { candidate: 'candidate:test', toJSON: () => ({ candidate: 'candidate:test' }) };
+  peer.connection.onicecandidate({ candidate });
+  const offer = peer.sendDescription('offer', { type: 'offer', sdp: 'v=0' });
+  peer.connection.onicecandidate({ candidate });
+  assert.deepEqual(sent, ['offer']);
+  delivered();
+  await offer;
+  assert.deepEqual(sent, ['offer', 'ice', 'ice']);
+  peer.close();
 });
