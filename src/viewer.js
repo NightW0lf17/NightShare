@@ -311,8 +311,17 @@ async function sample(session) {
 }
 
 function attempt(session) {
-  if (current !== session || !session.signal?.ready || session.peer) return;
+  if (current !== session || session.peer) return;
   clearTimeout(session.timeout);
+  if (!session.signal?.ready) {
+    session.timeout = setTimeout(() => {
+      if (current === session && !session.peer) {
+        if (session.signal?.ready) attempt(session);
+        else finish(session, 'error', 'O serviço de sinalização não respondeu. Verifique sua internet e tente novamente.');
+      }
+    }, 30000);
+    return;
+  }
   session.attempts = (session.attempts ?? 0) + 1;
   if (session.attempts > 4) {
     finish(session, 'error', 'A conexão WebRTC não foi estabelecida após quatro tentativas. Verifique a rede ou tente novamente.');
