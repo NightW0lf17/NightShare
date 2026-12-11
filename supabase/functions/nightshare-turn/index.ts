@@ -9,6 +9,56 @@ const headers = {
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+// Account-wide TURN egress, with a conservative rolling calendar window.
+// Never interpret an unavailable or malformed analytics response as zero usage.
+const warningBytes = 700_000_000_000;
+const stopBytes = 800_000_000_000;
+const credentialTtl = 7200;
+
+async function turnUsage(): Promise<number> {
+  const account = Deno.env.get('CF_ACCOUNT_ID');
+  const token = Deno.env.get('CF_ANALYTICS_TOKEN');
+  if (!account || !/^[a-f0-9]{32}$/i.test(account) || !token) throw new Error('analytics configuration missing');
+  const day = (ago: number) => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
+  const query = `query { viewer { accounts(filter: { accountTag: "${account}" }) {
+    older: callsTurnUsageAdaptiveGroups(limit: 1, filter: { date_geq: "${day(30)}", date_leq: "${day(16)}" }) { sum { egressBytes } }
+    recent: callsTurnUsageAdaptiveGroups(limit: 1, filter: { date_geq: "${day(15)}", date_leq: "${day(0)}" }) { sum { egressBytes } }
+  } } }`;
+  const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query }), signal: AbortSignal.timeout(4000),
+  });
+  if (!response.ok) throw new Error('analytics request failed');
+  const result = await response.json();
+  const accounts = result?.data?.viewer?.accounts;
+  if (result.errors?.length || !Array.isArray(accounts) || accounts.length !== 1) throw new Error('analytics unavailable');
+  let total = 0;
+  for (const rows of [accounts[0].older, accounts[0].recent]) {
+    if (!Array.isArray(rows) || rows.length > 1) throw new Error('invalid analytics');
+    for (const row of rows) {
+      const bytes = row?.sum?.egressBytes;
+      if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('invalid usage');
+      total += bytes;
+    }
+  }
+  if (!Number.isSafeInteger(total)) throw new Error('invalid total');
+  return total;
+}
+
+async function reserveGrant(url: string, userId: string): Promise<boolean> {
+  const newKeys = Deno.env.get('SUPABASE_SECRET_KEYS');
+  const secret = newKeys ? JSON.parse(newKeys).default : undefined;
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!secret && !legacy) throw new Error('server key unavailable');
+  const adminHeaders: Record<string, string> = { apikey: secret || legacy, 'Content-Type': 'application/json' };
+  if (!secret) adminHeaders.Authorization = 'Bearer ' + legacy;
+  const response = await fetch(url + '/rest/v1/rpc/nightshare_turn_reserve', {
+    method: 'POST', headers: adminHeaders, body: JSON.stringify({ p_user: userId }), signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) throw new Error('quota unavailable');
+  return (await response.json()) === true;
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'POST') return reply({ error: 'method' }, 405);
@@ -25,15 +75,31 @@ Deno.serve(async (request: Request) => {
     const callerHeaders = { Authorization: auth, apikey: apiKey, 'Content-Type': 'application/json' };
     const user = await fetch(url + '/auth/v1/user', { headers: callerHeaders, signal: AbortSignal.timeout(4000) });
     if (!user.ok) return reply({ error: 'unauthorized' }, 401);
+    const identity = (await user.json()).id;
+    if (typeof identity !== 'string' || !uuid.test(identity)) return reply({ error: 'unauthorized' }, 401);
     const method = role === 'host' ? 'flux_manage' : 'flux_access';
     const args = role === 'host' ? { room_id: room, operation: 'status' } : { resume_room: room };
     const access = await fetch(url + '/rest/v1/rpc/' + method, {
       method: 'POST', headers: callerHeaders, body: JSON.stringify(args), signal: AbortSignal.timeout(4000),
     });
     if (!access.ok || (await access.json()).status !== 'ok') return reply({ error: 'forbidden' }, 403);
+    if (Deno.env.get('TURN_DISABLED') === 'true') return reply({ error: 'turn_disabled' }, 503);
+    // Rate limiting is serialized in Postgres. Failed attempts consume a slot deliberately.
+    if (!Deno.env.get('CF_ACCOUNT_ID') || !Deno.env.get('CF_ANALYTICS_TOKEN')) return reply({ error: 'budget_unavailable' }, 503);
+    if (!await reserveGrant(url, identity)) return reply({ error: 'quota_exceeded' }, 429);
+    let usage: number;
+    try { usage = await turnUsage(); } catch {
+      console.warn('NightShare TURN: budget check unavailable; refusing credentials');
+      return reply({ error: 'budget_unavailable' }, 503);
+    }
+    if (usage >= stopBytes) {
+      console.warn('NightShare TURN: preventive budget cutoff reached');
+      return reply({ error: 'budget_exceeded' }, 429);
+    }
+    if (usage >= warningBytes) console.warn('NightShare TURN: usage above 700 GB');
     const provider = await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/' + encodeURIComponent(turnId) + '/credentials/generate-ice-servers', {
       method: 'POST', headers: { Authorization: 'Bearer ' + turnSecret, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ttl: 86400 }), signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ ttl: credentialTtl }), signal: AbortSignal.timeout(5000),
     });
     if (!provider.ok) return reply({ error: 'unavailable' }, 502);
     const result = await provider.json();
