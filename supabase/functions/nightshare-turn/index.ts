@@ -28,7 +28,7 @@ async function turnUsage(): Promise<number> {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query }), signal: AbortSignal.timeout(4000),
   });
-  if (!response.ok) throw new Error('analytics request failed');
+  if (!response.ok) { console.warn('NightShare TURN: analytics HTTP ' + response.status); throw new Error('analytics request failed'); }
   const result = await response.json();
   const accounts = result?.data?.viewer?.accounts;
   if (result.errors?.length || !Array.isArray(accounts) || accounts.length !== 1) throw new Error('analytics unavailable');
@@ -55,13 +55,14 @@ async function reserveGrant(url: string, userId: string): Promise<boolean> {
   const response = await fetch(url + '/rest/v1/rpc/nightshare_turn_reserve', {
     method: 'POST', headers: adminHeaders, body: JSON.stringify({ p_user: userId }), signal: AbortSignal.timeout(3000),
   });
-  if (!response.ok) throw new Error('quota unavailable');
+  if (!response.ok) { console.warn('NightShare TURN: quota RPC HTTP ' + response.status); throw new Error('quota unavailable'); }
   return (await response.json()) === true;
 }
 
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method !== 'POST') return reply({ error: 'method' }, 405);
+  let stage = 'request';
   try {
     const auth = request.headers.get('Authorization');
     if (!auth?.startsWith('Bearer ')) return reply({ error: 'unauthorized' }, 401);
@@ -71,7 +72,18 @@ Deno.serve(async (request: Request) => {
     const apiKey = Deno.env.get('SUPABASE_ANON_KEY') || request.headers.get('apikey');
     const turnId = Deno.env.get('TURN_KEY_ID');
     const turnSecret = Deno.env.get('TURN_KEY_API_TOKEN');
-    if (!url || !apiKey || !turnId || !turnSecret) return reply({ error: 'unavailable' }, 503);
+    const missing = [
+      !url && 'SUPABASE_URL', !apiKey && 'SUPABASE_ANON_KEY',
+      !turnId?.trim() && 'TURN_KEY_ID', !turnSecret?.trim() && 'TURN_KEY_API_TOKEN',
+      !Deno.env.get('CF_ACCOUNT_ID')?.trim() && 'CF_ACCOUNT_ID',
+      !Deno.env.get('CF_ANALYTICS_TOKEN')?.trim() && 'CF_ANALYTICS_TOKEN',
+    ].filter(Boolean);
+    if (missing.length) {
+      console.warn('NightShare TURN: missing configuration: ' + missing.join(', '));
+      return reply({ error: 'configuration_missing' }, 503);
+    }
+    if (!url || !apiKey || !turnId || !turnSecret) return reply({ error: 'configuration_missing' }, 503);
+    stage = 'auth';
     const callerHeaders = { Authorization: auth, apikey: apiKey, 'Content-Type': 'application/json' };
     const user = await fetch(url + '/auth/v1/user', { headers: callerHeaders, signal: AbortSignal.timeout(4000) });
     if (!user.ok) return reply({ error: 'unauthorized' }, 401);
@@ -79,13 +91,18 @@ Deno.serve(async (request: Request) => {
     if (typeof identity !== 'string' || !uuid.test(identity)) return reply({ error: 'unauthorized' }, 401);
     const method = role === 'host' ? 'flux_manage' : 'flux_access';
     const args = role === 'host' ? { room_id: room, operation: 'status' } : { resume_room: room };
+    stage = 'room';
     const access = await fetch(url + '/rest/v1/rpc/' + method, {
       method: 'POST', headers: callerHeaders, body: JSON.stringify(args), signal: AbortSignal.timeout(4000),
     });
     if (!access.ok || (await access.json()).status !== 'ok') return reply({ error: 'forbidden' }, 403);
-    if (Deno.env.get('TURN_DISABLED') === 'true') return reply({ error: 'turn_disabled' }, 503);
+    if (Deno.env.get('TURN_DISABLED') === 'true') {
+      console.warn('NightShare TURN: disabled by configuration');
+      return reply({ error: 'turn_disabled' }, 503);
+    }
     // Rate limiting is serialized in Postgres. Failed attempts consume a slot deliberately.
     if (!Deno.env.get('CF_ACCOUNT_ID') || !Deno.env.get('CF_ANALYTICS_TOKEN')) return reply({ error: 'budget_unavailable' }, 503);
+    stage = 'quota';
     if (!await reserveGrant(url, identity)) return reply({ error: 'quota_exceeded' }, 429);
     let usage: number;
     try { usage = await turnUsage(); } catch {
@@ -97,15 +114,18 @@ Deno.serve(async (request: Request) => {
       return reply({ error: 'budget_exceeded' }, 429);
     }
     if (usage >= warningBytes) console.warn('NightShare TURN: usage above 700 GB');
+    stage = 'provider';
     const provider = await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/' + encodeURIComponent(turnId) + '/credentials/generate-ice-servers', {
       method: 'POST', headers: { Authorization: 'Bearer ' + turnSecret, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ttl: credentialTtl }), signal: AbortSignal.timeout(5000),
     });
-    if (!provider.ok) return reply({ error: 'unavailable' }, 502);
+    if (!provider.ok) { console.warn('NightShare TURN: provider HTTP ' + provider.status); return reply({ error: 'provider_unavailable' }, 502); }
     const result = await provider.json();
     if (!Array.isArray(result.iceServers)) return reply({ error: 'unavailable' }, 502);
+    console.info('NightShare TURN: credentials issued; role=' + role);
     return reply({ iceServers: result.iceServers });
   } catch {
+    console.warn('NightShare TURN: failure at ' + stage);
     return reply({ error: 'unavailable' }, 503);
   }
 });
