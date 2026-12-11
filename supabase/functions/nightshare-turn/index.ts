@@ -16,32 +16,65 @@ const stopBytes = 800_000_000_000;
 const credentialTtl = 7200;
 
 async function turnUsage(): Promise<number> {
-  const account = Deno.env.get('CF_ACCOUNT_ID');
-  const token = Deno.env.get('CF_ANALYTICS_TOKEN');
-  if (!account || !/^[a-f0-9]{32}$/i.test(account) || !token) throw new Error('analytics configuration missing');
-  const day = (ago: number) => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
-  const query = `query { viewer { accounts(filter: { accountTag: "${account}" }) {
-    older: callsTurnUsageAdaptiveGroups(limit: 1, filter: { date_geq: "${day(30)}", date_leq: "${day(16)}" }) { sum { egressBytes } }
-    recent: callsTurnUsageAdaptiveGroups(limit: 1, filter: { date_geq: "${day(15)}", date_leq: "${day(0)}" }) { sum { egressBytes } }
-  } } }`;
-  const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query }), signal: AbortSignal.timeout(4000),
-  });
-  if (!response.ok) { console.warn('NightShare TURN: analytics HTTP ' + response.status); throw new Error('analytics request failed'); }
-  const result = await response.json();
-  const accounts = result?.data?.viewer?.accounts;
-  if (result.errors?.length || !Array.isArray(accounts) || accounts.length !== 1) throw new Error('analytics unavailable');
-  let total = 0;
-  for (const rows of [accounts[0].older, accounts[0].recent]) {
+  const account = Deno.env.get('CF_ACCOUNT_ID')?.trim();
+  const token = Deno.env.get('CF_ANALYTICS_TOKEN')?.trim();
+  if (!account || !/^[a-f0-9]{32}$/i.test(account) || !token) {
+    console.warn('NightShare TURN: invalid analytics account ID format or empty token');
+    throw new Error('analytics configuration missing');
+  }
+  const now = Date.now();
+  const day = (ago: number) => new Date(now - ago * 86400000).toISOString().slice(0, 10);
+  // Smaller, independent queries avoid wide date windows and multiple-node limits.
+  // All 31 UTC dates are covered; a failed segment blocks credential issuance.
+  const ranges = [[30, 24], [23, 17], [16, 10], [9, 3], [2, 0]];
+  async function segment(from: number, to: number): Promise<number> {
+    const query = `query { viewer { accounts(filter: { accountTag: "${account}" }) {
+      callsTurnUsageAdaptiveGroups(limit: 1, orderBy: [], filter: { date_geq: "${day(from)}", date_leq: "${day(to)}" }) {
+        sum { egressBytes }
+      }
+    } } }`;
+    const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }), signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      console.warn('NightShare TURN: analytics HTTP ' + response.status);
+      throw new Error('analytics HTTP failure');
+    }
+    const result = await response.json();
+    if (result.errors?.length) {
+      // Classify provider errors without logging raw messages, identifiers or tokens.
+      const messages = Array.isArray(result.errors) ? result.errors.map((e: {message?: string}) => String(e?.message || '')).join(' ').toLowerCase() : '';
+      const category = /auth|permission|forbidden|access|not allowed|denied/.test(messages) ? 'permission/account scope'
+        : /duration|date|time range|too old|retention/.test(messages) ? 'date range/retention'
+        : /field|argument|syntax|validation|order.?by|query/.test(messages) ? 'GraphQL schema/query'
+        : /rate|limit|quota/.test(messages) ? 'API limit'
+        : 'unclassified GraphQL error';
+      console.warn('NightShare TURN: analytics error category=' + category + '; segment=' + from + '-' + to);
+      throw new Error('analytics rejected');
+    }
+    const accounts = result?.data?.viewer?.accounts;
+    if (!Array.isArray(accounts) || accounts.length !== 1) {
+      console.warn('NightShare TURN: analytics account missing from response');
+      throw new Error('analytics account unavailable');
+    }
+    const rows = accounts[0].callsTurnUsageAdaptiveGroups;
     if (!Array.isArray(rows) || rows.length > 1) throw new Error('invalid analytics');
+    let total = 0;
     for (const row of rows) {
       const bytes = row?.sum?.egressBytes;
-      if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('invalid usage');
+      if (!Number.isSafeInteger(bytes) || bytes < 0) {
+        console.warn('NightShare TURN: invalid analytics byte total');
+        throw new Error('invalid usage');
+      }
       total += bytes;
     }
+    return total;
   }
+  const totals = await Promise.all(ranges.map(([from, to]) => segment(from, to)));
+  const total = totals.reduce((sum, bytes) => sum + bytes, 0);
   if (!Number.isSafeInteger(total)) throw new Error('invalid total');
+  console.info('NightShare TURN: budget check successful; egressBytes=' + total);
   return total;
 }
 
