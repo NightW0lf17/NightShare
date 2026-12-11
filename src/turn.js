@@ -8,7 +8,7 @@ export async function loadTurnServers(client, room, role) {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + data.session.access_token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ room, role }),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(22000),
       cache: 'no-store',
     });
     if (!response.ok) throw new Error('TURN unavailable');
