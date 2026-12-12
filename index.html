@@ -9,10 +9,11 @@
   <title>NightShare — Assistir</title>
   <script type="module" src="/src/viewer.js"></script>
 </head>
-<body>
+<body class="viewer">
   <main>
     <header><span class="brand"><img src="/src/brand/symbol.svg" alt="">NightShare</span><span id="state" class="state">Convidado</span></header>
     <div class="viewer-heading"><div class="eyebrow">SALA PRIVADA · WEBRTC</div><h1>Assistir transmissão</h1><p>Vídeo e áudio compartilhados diretamente pelo anfitrião.</p></div>
+    <div class="viewer-layout"><div class="viewer-main">
     <div class="stage">
       <video id="video" controls playsinline hidden></video>
       <div id="placeholder" class="viewer-controls">
@@ -24,6 +25,17 @@
       <button id="play" hidden>Reproduzir</button>
       <button id="leave" class="secondary" hidden>Sair da transmissão</button>
     </div>
+    </div>
+    <aside class="quality-panel" aria-label="Qualidade da transmissão">
+      <div class="eyebrow">PLAYER</div><h2>Qualidade de vídeo</h2>
+      <label for="viewerQuality">Resolução desejada</label>
+      <select id="viewerQuality" disabled><option value="auto">Automática</option></select>
+      <p id="qualityStatus" role="status">Disponível quando a transmissão conectar.</p>
+      <div class="quality-divider"></div>
+      <div class="eyebrow">RECEPÇÃO EM TEMPO REAL</div>
+      <dl class="quality-metrics"><div><dt>Resolução real</dt><dd id="actualResolution">—</dd></div><div><dt>Taxa de quadros</dt><dd id="actualFps">—</dd></div><div><dt>Bitrate de vídeo</dt><dd id="actualBitrate">—</dd></div></dl>
+      <p>Os valores dependem da fonte e da sua conexão.</p>
+    </aside></div>
   <footer>NightShare <span>Conexão direta e criptografada via WebRTC</span></footer>
   </main>
 </body>
