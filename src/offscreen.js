@@ -1,6 +1,7 @@
 import { connectBackend, roomRequest, signaling } from './backend.js';
 import { createPeer } from './peer.js';
 import { preferences, profileFor } from './preferences.js';
+import { qualityOptions, peerLimits } from './viewer-quality.js';
 
 const maxViewers = 4;
 let current, busy = false, phase = 'idle', message = 'Pronto para compartilhar.';
@@ -17,13 +18,37 @@ function snapshot() {
     source:track?.label || '', width:settings.width || 0, height:settings.height || 0, fps:settings.frameRate || 0,
     audio:s?.stream?.getAudioTracks().some(t => t.readyState === 'live') || false, prefs:s?.prefs };
 }
-async function setLimits(sender, profile) {
+async function setLimits(sender, profile, quality = 'auto') {
   const params = sender.getParameters();
   if (!params.encodings?.length) return false;
-  params.encodings[0].maxBitrate = profile.bitrate;
-  params.encodings[0].maxFramerate = profile.fps;
+  Object.assign(params.encodings[0], peerLimits(profile, sender.track?.getSettings() || {}, quality));
   params.degradationPreference = 'maintain-resolution';
   try { await sender.setParameters(params); return true; } catch { return false; }
+}
+function qualityState(session, peer, error) {
+  const channel = peer.qualityChannel;
+  if (current !== session || channel?.readyState !== 'open') return;
+  try { channel.send(JSON.stringify({type:'quality-state', options:qualityOptions(session.profile), selected:peer.quality || 'auto', ...(error && {error})})); } catch {}
+}
+function attachQuality(session, peer) {
+  const channel = peer.qualityChannel = peer.connection.createDataChannel('nightshare-quality-v1');
+  channel.onopen = () => qualityState(session, peer);
+  let last = -Infinity;
+  channel.onmessage = ({data}) => {
+    if (current !== session || typeof data !== 'string' || data.length > 120) return;
+    let request; try { request = JSON.parse(data); } catch { return; }
+    if (request?.type !== 'quality' || !['auto',...qualityOptions(session.profile)].includes(request.quality)) return;
+    if (performance.now()-last < 500) {qualityState(session,peer,'Tente novamente em instantes.');return;}
+    last=performance.now();
+    void peer.enqueue(async()=>{
+      if (current !== session || channel.readyState !== 'open') return;
+      if (!['auto',...qualityOptions(session.profile)].includes(request.quality)) {qualityState(session,peer,'Qualidade indisponível.');return;}
+      const sender=peer.connection.getSenders().find(s=>s.track?.kind==='video');
+      if (!sender || !await setLimits(sender,session.profile,request.quality)) {qualityState(session,peer,'O navegador não aceitou a qualidade.');return;}
+      peer.quality=request.quality;
+      qualityState(session,peer);
+    });
+  };
 }
 function removePeer(session, id, peer = session.peers.get(id)) {
   if (!peer || session.peers.get(id) !== peer) return;
@@ -65,12 +90,17 @@ function handleSignal(session, message) {
           await setLimits(sender, session.profile);
         }
       }
+      attachQuality(session, peer);
       await pc.setLocalDescription(await pc.createOffer());
       await send('offer', pc.localDescription.toJSON());
     });
   }
   if (!peer) return;
-  if (type === 'answer' && data?.type === 'answer') peer.enqueue(() => peer.remote(data));
+  if (type === 'answer' && data?.type === 'answer') peer.enqueue(async () => {
+    await peer.remote(data);
+    const sender = peer.connection.getSenders().find(s=>s.track?.kind==='video');
+    if (sender) await setLimits(sender,session.profile,peer.quality);
+  });
   if (type === 'ice' && data) peer.enqueue(() => peer.ice(data));
   if (type === 'leave') removePeer(session, from);
 }
@@ -151,7 +181,9 @@ async function changeQuality(prefs) {
   session.prefs={...prefs,audio:session.prefs.audio}; session.profile=next;
   let partial=false;
   await Promise.all([...session.peers.values()].map(peer=>peer.enqueue(async()=>{
-    for(const sender of peer.connection.getSenders()) if(sender.track?.kind==='video' && !await setLimits(sender,next)) partial=true;
+    if (!qualityOptions(next).includes(peer.quality)) peer.quality='auto';
+    for(const sender of peer.connection.getSenders()) if(sender.track?.kind==='video' && !await setLimits(sender,next,peer.quality)) partial=true;
+    qualityState(session,peer);
   })));
   return {ok:!partial,message:partial?'Qualidade da captura alterada; alguns limites de envio não foram aceitos.':'Qualidade atualizada.'};
 }
