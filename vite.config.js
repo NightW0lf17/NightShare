@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
       outDir: extension ? 'dist/extension' : 'dist/viewer',
       rollupOptions: {
         input: extension
-          ? { host: 'host.html', background: 'src/background.js' }
+          ? { popup: 'popup.html', offscreen: 'offscreen.html', background: 'src/background.js' }
           : { viewer: 'index.html' },
         output: {
           entryFileNames: '[name].js',
@@ -17,13 +17,16 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: extension ? [{
-      name: 'fluxshare-manifest',
+      name: 'nightshare-manifest',
       generateBundle() {
         this.emitFile({
           type: 'asset',
           fileName: 'manifest.json',
           source: readFileSync('manifest.json', 'utf8'),
         });
+        for (const fileName of Object.values(JSON.parse(readFileSync('manifest.json','utf8')).icons)) {
+          this.emitFile({ type: 'asset', fileName, source: readFileSync('public/' + fileName) });
+        }
       },
     }] : [],
   };

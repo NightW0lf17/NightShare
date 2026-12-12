@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NightShare</title><script type="module" src="/src/popup.js"></script></head>
+<body class="popup"><main>
+<header><span class="brand"><img src="/src/brand/symbol.svg" alt="">NightShare</span><span id="state" class="state" data-phase="idle">Pronto</span></header>
+<section class="card">
+<div class="eyebrow">TRANSMISSÃO</div>
+<div class="metrics"><div><small>Espectadores</small><strong id="viewers">0 / 4</strong></div><div><small>Duração</small><strong id="duration">00:00:00</strong></div></div>
+<div id="live" hidden><p id="source"></p><label for="invite">Link privado</label><div class="link-row"><input id="invite" readonly><button id="copy" class="secondary">Copiar</button></div><button id="stop" class="danger">Encerrar transmissão</button></div>
+<button id="start" disabled>Escolher fonte e transmitir</button>
+</section>
+<details class="card" open><summary>Configuração de transmissão</summary><div class="quality-grid"><div><label for="quality">Resolução</label><select id="quality"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option></select></div><div><label for="fps">FPS</label><select id="fps"><option>30</option><option selected>60</option></select></div></div>
+<label for="mode">Bitrate por espectador</label><select id="mode"><option value="auto">Automático</option><option value="manual">Manual</option></select><label for="bitrate" id="bitrateLabel" hidden>Mbps (0,25–35)</label><input type="number" min="0.25" max="35" step="any" id="bitrate" value="8" hidden>
+<p id="estimate"></p><label class="check"><input id="audio" type="checkbox" checked> Compartilhar áudio da fonte</label><button class="secondary" id="weak">Modo internet fraca</button><button id="apply" hidden>Aplicar qualidade ao vivo</button></details>
+<p id="status" role="status">Carregando…</p>
+</main></body></html>

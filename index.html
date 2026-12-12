@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
-  <title>FluxShare — Assistir</title>
+  <link rel="icon" href="/src/brand/symbol.svg" type="image/svg+xml">
+  <title>NightShare — Assistir</title>
   <script type="module" src="/src/viewer.js"></script>
 </head>
 <body>
   <main>
-    <header><span class="brand">FluxShare</span><span id="state" class="state">Convidado</span></header>
-    <h1>Assistir transmissão</h1>
+    <header><span class="brand"><img src="/src/brand/symbol.svg" alt="">NightShare</span><span id="state" class="state">Convidado</span></header>
+    <div class="viewer-heading"><div class="eyebrow">SALA PRIVADA · WEBRTC</div><h1>Assistir transmissão</h1><p>Vídeo e áudio compartilhados diretamente pelo anfitrião.</p></div>
     <div class="stage">
       <video id="video" controls playsinline hidden></video>
       <div id="placeholder" class="viewer-controls">
-        <p id="status" role="status">Abra o link privado enviado pelo anfitrião.</p>
+        <div class="viewer-symbol" aria-hidden="true">▶</div><p id="status" role="status">Abra o link privado enviado pelo anfitrião.</p>
         <button id="join" hidden>Entrar na transmissão</button>
       </div>
     </div>
@@ -23,6 +24,7 @@
       <button id="play" hidden>Reproduzir</button>
       <button id="leave" class="secondary" hidden>Sair da transmissão</button>
     </div>
+  <footer>NightShare <span>Conexão direta e criptografada via WebRTC</span></footer>
   </main>
 </body>
 </html>
