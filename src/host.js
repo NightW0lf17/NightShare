@@ -1,41 +1,14 @@
-import './design.css';
-import './icons.js';
 import './style.css';
 import { connectBackend, roomRequest, signaling } from './backend.js';
 import { createPeer } from './peer.js';
-import { loadTurnServers } from './turn.js';
-import { profileFor } from './profiles.js';
 
 const get = (id) => document.getElementById(id);
-const { video, state, status, start, quality, fps, bitrate, audio, live, invite, copy, stop, audience, placeholder, estimate, captureInfo, settings } =
-  Object.fromEntries(['video', 'state', 'status', 'start', 'quality', 'fps', 'bitrate', 'audio', 'live', 'invite', 'copy', 'stop', 'audience', 'placeholder', 'estimate', 'captureInfo', 'settings'].map(id => [id, get(id)]));
-const preferenceKey = 'nightshare.preferences.v1';
-function selectedProfile() {
-  return profileFor({ quality: quality.value, fps: fps.value, bitrate: bitrate.value });
-}
-function updateEstimate() {
-  const mbps = selectedProfile().bitrate / 1_000_000;
-  estimate.textContent = 'Até ' + mbps.toLocaleString('pt-BR') + ' Mbps de vídeo por espectador. O consumo real pode variar.';
-}
-try {
-  const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
-  for (const control of [quality, fps, bitrate]) {
-    if ([...control.options].some(option => option.value === saved[control.id])) control.value = saved[control.id];
-  }
-  if (typeof saved.audio === 'boolean') audio.checked = saved.audio;
-} catch { /* Keep defaults if stored preferences are unavailable. */ }
-for (const control of [quality, fps, bitrate, audio]) {
-  control.addEventListener('change', () => {
-    try {
-      localStorage.setItem(preferenceKey, JSON.stringify({ quality: quality.value, fps: fps.value, bitrate: bitrate.value, audio: audio.checked }));
-    } catch { /* Controls remain usable without storage. */ }
-    updateEstimate();
-  });
-}
-updateEstimate();
-function lockSettings(locked) {
-  for (const control of [quality, fps, bitrate, audio]) control.disabled = locked;
-}
+const { video, state, status, start, quality, audio, live, invite, copy, stop, audience, placeholder } =
+  Object.fromEntries(['video', 'state', 'status', 'start', 'quality', 'audio', 'live', 'invite', 'copy', 'stop', 'audience', 'placeholder'].map(id => [id, get(id)]));
+const profiles = {
+  1080: { width: 1920, height: 1080, fps: 60, bitrate: 8_000_000 },
+  720: { width: 1280, height: 720, fps: 30, bitrate: 3_000_000 },
+};
 const maxViewers = 4;
 let current;
 
@@ -54,27 +27,25 @@ function removePeer(session, id, peer = session.peers.get(id)) {
 
 function handleSignal(session, message) {
   if (current !== session || !message || message.to !== 'host') return;
-  const { from, type, data, epoch } = message;
+  const { from, type, data } = message;
   if (typeof from !== 'string' || !/^[a-f0-9-]{36}$/.test(from)) return;
   let peer = session.peers.get(from);
   if (type === 'hello') {
-    if (peer && peer.epoch === epoch) return;
-    if (peer) removePeer(session, from, peer);
-    const send = (kind, payload) => session.signal.send({ from: 'host', to: from, type: kind, data: payload, epoch });
+    if (peer) return;
+    const send = (kind, payload) => session.signal.send({ from: 'host', to: from, type: kind, data: payload });
     if (session.peers.size >= maxViewers) {
       send('full').catch(() => {});
       return;
     }
-    peer = createPeer(send, () => removePeer(session, from, peer), session.iceServers);
-    peer.epoch = epoch;
+    peer = createPeer(send, () => removePeer(session, from, peer));
     session.peers.set(from, peer);
     const pc = peer.connection;
-    peer.timeout = setTimeout(() => removePeer(session, from, peer), 40_000);
+    peer.timeout = setTimeout(() => removePeer(session, from, peer), 25_000);
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') clearTimeout(peer.timeout);
       if (pc.connectionState === 'disconnected') {
         clearTimeout(peer.timeout);
-        peer.timeout = setTimeout(() => removePeer(session, from, peer), 30_000);
+        peer.timeout = setTimeout(() => removePeer(session, from, peer), 10_000);
       }
       if (['failed', 'closed'].includes(pc.connectionState)) removePeer(session, from, peer);
       renderAudience(session);
@@ -93,10 +64,10 @@ function handleSignal(session, message) {
         }
       }
       await pc.setLocalDescription(await pc.createOffer());
-      await peer.sendDescription('offer', pc.localDescription.toJSON());
+      await send('offer', pc.localDescription.toJSON());
     });
   }
-  if (!peer || peer.epoch !== epoch) return;
+  if (!peer) return;
   if (type === 'answer' && data?.type === 'answer') peer.enqueue(() => peer.remote(data));
   if (type === 'ice' && data) peer.enqueue(() => peer.ice(data));
   if (type === 'leave') removePeer(session, from);
@@ -125,18 +96,15 @@ async function finish(session, message) {
     status.textContent = message + ' A sala expira automaticamente se o encerramento não chegar ao servidor.';
   } finally {
     await session.signal?.close().catch(() => {});
-    start.disabled = false;
-    lockSettings(false);
+    start.disabled = quality.disabled = audio.disabled = false;
     start.hidden = false;
   }
 }
 
 start.onclick = async () => {
-  if (current) return;
-  const session = { peers: new Map(), profile: selectedProfile() };
+  const session = { peers: new Map(), profile: profiles[quality.value] };
   current = session;
-  start.disabled = true;
-  lockSettings(true);
+  start.disabled = quality.disabled = audio.disabled = true;
   status.textContent = 'Selecione o que deseja compartilhar.';
   try {
     const url = new URL(import.meta.env.VITE_VIEWER_URL || location.origin);
@@ -146,7 +114,7 @@ start.onclick = async () => {
     const { width, height, fps } = session.profile;
     session.stream = await navigator.mediaDevices.getDisplayMedia({
       video: { width: { ideal: width, max: width }, height: { ideal: height, max: height }, frameRate: { ideal: fps, max: fps } },
-      audio: audio.checked ? { channelCount: { ideal: 2 }, suppressLocalAudioPlayback: false } : false,
+      audio: audio.checked,
       systemAudio: audio.checked ? 'include' : 'exclude',
       selfBrowserSurface: 'exclude',
     });
@@ -159,7 +127,6 @@ start.onclick = async () => {
     session.client = await connectBackend();
     const room = await roomRequest(session.client, 'flux_create');
     session.room = room.id;
-    session.iceServers = await loadTurnServers(session.client, room.id, 'host');
     if (track.readyState === 'ended') return await finish(session, 'Compartilhamento encerrado.');
     session.signal = signaling(session.client, room.id, message => handleSignal(session, message), ready => {
       if (current === session && !live.hidden) {
@@ -192,8 +159,6 @@ start.onclick = async () => {
     status.textContent = session.stream.getAudioTracks().length ? 'Transmitindo vídeo e áudio.' : 'Transmitindo vídeo.';
     start.hidden = true;
     live.hidden = false;
-    const actual = track.getSettings();
-    captureInfo.textContent = 'Captura local: ' + (actual.width && actual.height ? actual.width + ' × ' + actual.height : 'resolução indisponível') + (actual.frameRate ? ' · até ' + Math.round(actual.frameRate) + ' FPS' : '') + '. A qualidade recebida pode ser menor.';
     renderAudience(session);
   } catch (error) {
     await finish(session, error.name === 'NotAllowedError' ? 'Seleção cancelada ou captura negada pelo navegador.' : error.message);
@@ -213,21 +178,3 @@ stop.onclick = () => finish(current, 'Transmissão encerrada.');
 window.addEventListener('pagehide', () => {
   current?.stream?.getTracks().forEach(track => track.stop());
 });
-
-if (globalThis.chrome?.runtime?.id) {
-  chrome.runtime.sendMessage({ type: 'nightshare:register' }).catch(() => {});
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== chrome.runtime.id) return;
-    if (message?.type === 'nightshare:host-ping' && sender.url === chrome.runtime.getURL('background.js')) {
-      chrome.tabs.getCurrent().then(tab => respond({ ok: tab?.id === message.tabId }), () => respond({ ok: false }));
-      return true;
-    }
-    if (sender.url !== chrome.runtime.getURL('popup.html')) return;
-    if (message?.type === 'nightshare:status') {
-      respond({ state: state.textContent, active: !!current && !live.hidden, busy: !!current, link: current && !live.hidden ? invite.value : '' });
-    } else if (message?.type === 'nightshare:stop' && current && !live.hidden) {
-      finish(current, 'Transmissão encerrada.').then(() => respond({ ok: true }), () => respond({ ok: false }));
-      return true;
-    }
-  });
-}
